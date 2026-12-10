@@ -237,7 +237,6 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       if (Math.abs(sp.x - px) < P.h * 0.28 + r && sp.y > py - P.h - r * 0.6 && sp.y < py + r * 0.4) {
         s.got = true; collected++;
         popSnack(sp);
-        runPoints += 0; // points are added in trick()
         emit('snack', { left: SNACKS - collected, total: SNACKS });
         trick('Yum!', 100);
         if (collected >= SNACKS && !cleared) {
