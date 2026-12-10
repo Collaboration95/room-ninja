@@ -1,0 +1,552 @@
+// Room Ninja: game engine (physics, surfaces, camera fit, idle AI, particles, ghosts).
+import { drawNinja } from './ninja.js';
+
+const DT = 1 / 60;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function supportsCtxFilter() {
+  try {
+    const c = document.createElement('canvas').getContext('2d');
+    c.filter = 'blur(2px)';
+    return c.filter === 'blur(2px)';
+  } catch (e) { return false; }
+}
+
+export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
+  const ctx = canvas.getContext('2d');
+  const hasFilter = supportsCtxFilter();
+  const input = { left: false, right: false, jump: false };
+  const keys = { left: false, right: false, jump: false, down: false };
+  const opts = { showSurfaces: false, filter: 'none' };
+  const emit = (name, data) => { try { onEvent && onEvent(name, data || {}); } catch (e) { console.error(e); } };
+
+  // ---------- surfaces (normalised, with px fields filled by applyLayout) ----------
+  const plats = [];
+  const walls = [];
+  const num = (v) => (typeof v === 'number' && isFinite(v));
+  for (const s of (surfaces || [])) {
+    if (!s || !num(s.x1) || !num(s.y1) || !num(s.x2) || !num(s.y2)) continue;
+    const o = { label: String(s.label || ''), fh: num(s.figure_height) ? s.figure_height : null };
+    if (s.kind === 'wall') {
+      let [x1, y1, x2, y2] = [s.x1, s.y1, s.x2, s.y2];
+      if (y1 > y2) { [x1, y1, x2, y2] = [x2, y2, x1, y1]; }
+      if (y2 - y1 < 0.02) continue;
+      Object.assign(o, { nx1: x1, ny1: y1, nx2: x2, ny2: y2 });
+      walls.push(o);
+    } else {
+      let [x1, y1, x2, y2] = [s.x1, s.y1, s.x2, s.y2];
+      if (x1 > x2) { [x1, y1, x2, y2] = [x2, y2, x1, y1]; }
+      if (x2 - x1 < 0.02) continue;
+      Object.assign(o, { nx1: x1, ny1: y1, nx2: x2, ny2: y2 });
+      plats.push(o);
+    }
+  }
+  const userPlats = plats.slice();
+  const floor = { label: 'floor', floor: true, fh: null, nx1: 0, ny1: 0.97, nx2: 1, ny2: 0.97 };
+  plats.push(floor);
+  walls.push({ label: '', edge: true, nx1: 0, ny1: 0, nx2: 0, ny2: 1 });
+  walls.push({ label: '', edge: true, nx1: 1, ny1: 0, nx2: 1, ny2: 1 });
+
+  const ly = (p, x) => p.y1 + (p.y2 - p.y1) * ((x - p.x1) / ((p.x2 - p.x1) || 1));
+  const wx = (w, y) => w.x1 + (w.x2 - w.x1) * ((y - w.y1) / ((w.y2 - w.y1) || 1));
+
+  // ---------- layout ----------
+  let W = 300, H = 200, dpr = 1, dw = 300, dh = 200, ox = 0, oy = 0;
+  let fit = { a: 0, b: 30 }; // h = a*y + b
+  let bgCanvas = null, photoCanvas = null;
+
+  function fitH(y) {
+    return clamp(fit.a * y + fit.b, 10, 90);
+  }
+
+  function computeFit() {
+    const pts = userPlats.filter(p => p.fh != null).map(p => [(p.y1 + p.y2) / 2, clamp(p.fh * dh * 0.6, 10, 90)]);
+    if (!pts.length) { fit = { a: 0, b: clamp(0.2 * dh * 0.6, 10, 90) }; return; }
+    const n = pts.length;
+    const my = pts.reduce((s, p) => s + p[0], 0) / n;
+    const mh = pts.reduce((s, p) => s + p[1], 0) / n;
+    let sxx = 0, sxy = 0;
+    for (const [y, h] of pts) { sxx += (y - my) * (y - my); sxy += (y - my) * (h - mh); }
+    if (n < 2 || sxx < 1e-4 * dh * dh) { fit = { a: 0, b: mh }; return; }
+    const a = sxy / sxx;
+    fit = { a, b: mh - a * my };
+  }
+
+  function applyLayout() {
+    for (const p of plats) { p.x1 = p.nx1 * dw; p.y1 = p.ny1 * dh; p.x2 = p.nx2 * dw; p.y2 = p.ny2 * dh; }
+    for (const w of walls) { w.x1 = w.nx1 * dw; w.y1 = w.ny1 * dh; w.x2 = w.nx2 * dw; w.y2 = w.ny2 * dh; }
+    computeFit();
+    for (const p of plats) {
+      p.h = p.fh != null ? clamp(p.fh * dh * 0.6, 10, 90) : fitH((p.y1 + p.y2) / 2);
+    }
+  }
+
+  function buildCaches() {
+    const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+    // letterbox background: blurred, darkened copy (cover fit)
+    bgCanvas = document.createElement('canvas');
+    bgCanvas.width = Math.max(1, Math.round(W * dpr));
+    bgCanvas.height = Math.max(1, Math.round(H * dpr));
+    const b = bgCanvas.getContext('2d');
+    const cs = Math.max(W / iw, H / ih) * 1.15;
+    const cw = iw * cs, ch = ih * cs;
+    b.scale(dpr, dpr);
+    if (hasFilter) {
+      b.filter = 'blur(22px) brightness(.5) saturate(1.2)';
+      b.drawImage(image, (W - cw) / 2, (H - ch) / 2, cw, ch);
+      b.filter = 'none';
+    } else {
+      const t = document.createElement('canvas');
+      t.width = 24; t.height = Math.max(8, Math.round(24 * H / W));
+      const tc = t.getContext('2d');
+      tc.drawImage(image, 0, 0, t.width, t.height);
+      b.imageSmoothingEnabled = true;
+      b.drawImage(t, (W - cw) / 2, (H - ch) / 2, cw, ch);
+      b.fillStyle = 'rgba(0,0,0,.5)';
+      b.fillRect(0, 0, W, H);
+    }
+    buildPhoto();
+  }
+
+  function buildPhoto() {
+    photoCanvas = document.createElement('canvas');
+    photoCanvas.width = Math.max(1, Math.round(dw * dpr));
+    photoCanvas.height = Math.max(1, Math.round(dh * dpr));
+    const c = photoCanvas.getContext('2d');
+    const f = opts.filter;
+    if (hasFilter) {
+      if (f === 'comic') c.filter = 'contrast(1.3) saturate(1.5)';
+      else if (f === 'night') c.filter = 'brightness(.55) saturate(.85)';
+    }
+    c.drawImage(image, 0, 0, photoCanvas.width, photoCanvas.height);
+    c.filter = 'none';
+    if (f === 'night') {
+      c.globalCompositeOperation = hasFilter ? 'source-atop' : 'multiply';
+      c.fillStyle = hasFilter ? 'rgba(30,60,170,.30)' : 'rgb(110,130,200)';
+      c.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+      c.globalCompositeOperation = 'source-over';
+    } else if (f === 'comic' && !hasFilter) {
+      c.globalCompositeOperation = 'overlay';
+      c.fillStyle = 'rgba(255,170,120,.35)';
+      c.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+      c.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  // ---------- player ----------
+  const P = {
+    nx: 0.5, ny: 0.97, vx: 0, vy: 0, h: 30, face: 1,
+    ground: floor, act: 'idle', spin: 0, squash: 0, bubble: '', speed: 0,
+    takeoff: null, dropS: null,
+  };
+  let color_ = color || '#e63946';
+  let coyote = 6, jb = 0, airJump = true, airFrames = 0, dropT = 0, dropY = 0;
+  let spinT = -1, spinDir = 1, flipEnd = -10, wallChain = 0, wallCoy = 0, wallSide = 0, noCling = 0, climbT = 0;
+  let clinging = false, prevJump = false, idle = 0, turnCd = 0, speedCd = 0, T = 0;
+  const ai = { mode: null, t: 0, dur: 0, tx: 0, dir: 1, sat: false };
+  const particles = [];
+
+  function spawn() {
+    let best = null, bs = -1e9;
+    for (const p of userPlats) {
+      const w = p.nx2 - p.nx1, mx = (p.nx1 + p.nx2) / 2, my = (p.ny1 + p.ny2) / 2;
+      const d = Math.hypot(mx - 0.5, my - 0.5);
+      const s = w - d * 0.8;
+      if (s > bs) { bs = s; best = p; }
+    }
+    if (best) { P.ground = best; P.nx = (best.nx1 + best.nx2) / 2; P.ny = (best.ny1 + best.ny2) / 2; }
+    else { P.ground = floor; P.nx = 0.5; P.ny = 0.97; }
+    P.h = P.ground.h;
+  }
+
+  function layout() {
+    const par = canvas.parentElement;
+    W = Math.max(1, (par && par.clientWidth) || window.innerWidth);
+    H = Math.max(1, (par && par.clientHeight) || window.innerHeight);
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.style.width = '100%'; canvas.style.height = '100%'; canvas.style.display = 'block';
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const iw = image.naturalWidth || image.width || 1, ih = image.naturalHeight || image.height || 1;
+    const sc = Math.min(W / iw, H / ih);
+    dw = iw * sc; dh = ih * sc; ox = (W - dw) / 2; oy = (H - dh) / 2;
+    applyLayout();
+    P.h = P.ground ? P.ground.h : fitH(P.ny * dh);
+    particles.length = 0;
+    buildCaches();
+  }
+
+  // ---------- particles ----------
+  function dust(x, y, n, spread, size) {
+    for (let i = 0; i < n; i++) {
+      const s = (Math.random() - 0.5) * 2;
+      particles.push({ type: 'dust', x: x + s * spread * 0.3, y, vx: s * spread * 0.08 + (Math.random() - 0.5) * 0.3, vy: -Math.random() * 0.6 - 0.1, life: 26 + Math.random() * 10, max: 36, r: size * (0.6 + Math.random() * 0.6) });
+    }
+  }
+
+  // ---------- idle AI ----------
+  function cancelAI() { ai.mode = null; ai.t = 0; P.bubble = ''; }
+  function pickBehaviour(x) {
+    const g = P.ground;
+    const wide = (g.x2 - g.x1) > 1.2 * P.h;
+    const opts_ = [['sit', wide ? 3 : 0], ['meditate', 1], ['look', 1], ['stretch', 1], ['wave', 1]];
+    let tot = opts_.reduce((s, o) => s + o[1], 0), r = Math.random() * tot, pick = 'look';
+    for (const [n, w] of opts_) { if ((r -= w) < 0) { pick = n; break; } }
+    ai.t = 0; ai.sat = false;
+    if (pick === 'sit') {
+      const left = (x - g.x1) < (g.x2 - x);
+      ai.dir = left ? -1 : 1;
+      ai.tx = left ? g.x1 + 0.15 * P.h : g.x2 - 0.15 * P.h;
+      ai.mode = 'walk';
+      ai.dur = 5 + Math.random() * 30;
+    } else {
+      ai.mode = pick;
+      ai.dur = 3 + Math.random() * 3;
+      if (pick === 'meditate') P.bubble = 'om';
+      else if (pick === 'look') P.bubble = '?';
+      else P.bubble = '';
+    }
+  }
+
+  // ---------- physics step ----------
+  function trick(name, points) { emit('trick', { name, points }); }
+
+  function step() {
+    T += DT;
+    let x = P.nx * dw, y = P.ny * dh, vx = P.vx, vy = P.vy;
+    const k = P.h / 30, hw = P.h * 0.2, maxV = 4.2 * k, grav = 0.42 * k;
+
+    const left = keys.left || input.left, right = keys.right || input.right;
+    const jumpHeld = keys.jump || input.jump, down = keys.down;
+    const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    const pressed = jumpHeld && !prevJump; prevJump = jumpHeld;
+    if (dir || jumpHeld || down) { idle = 0; if (ai.mode) cancelAI(); }
+    if (pressed) jb = 6;
+    if (dropT > 0) dropT--; if (noCling > 0) noCling--; if (turnCd > 0) turnCd--; if (speedCd > 0) speedCd--;
+
+    // drop through platform
+    if (P.ground && down && !P.ground.floor) {
+      P.dropS = P.ground; dropT = 14; P.takeoff = P.ground; dropY = y;
+      P.ground = null; y += 3; vy = 1.2 * k; coyote = 0; airFrames = 0;
+    }
+
+    const aiWalk = ai.mode === 'walk';
+
+    // ---- grounded movement ----
+    if (P.ground) {
+      const g = P.ground;
+      coyote = 6; airJump = true; airFrames = 0;
+      if (aiWalk) {
+        vx = ai.dir * 0.45 * maxV; P.face = ai.dir;
+      } else if (dir) {
+        if (dir * vx < 0) {
+          if (Math.abs(vx) > 1.5 * k && turnCd === 0) { dust(ox + x, oy + y, 3, P.h * 0.5, P.h * 0.1); turnCd = 10; }
+          vx += dir * 0.9 * k * 2;
+        } else vx += dir * 0.9 * k;
+        P.face = dir;
+      } else {
+        vx *= 0.78; if (Math.abs(vx) < 0.05 * k) vx = 0;
+      }
+      vx = clamp(vx, -maxV, maxV);
+      x += vx;
+      if (x < hw) { x = hw; vx = 0; } else if (x > dw - hw) { x = dw - hw; vx = 0; }
+      if (aiWalk && (ai.dir > 0 ? x >= ai.tx : x <= ai.tx)) {
+        x = ai.dir > 0 ? Math.min(x, ai.tx) : Math.max(x, ai.tx);
+        vx = 0; ai.mode = 'sit'; ai.t = 0; P.face = ai.dir; emit('sit', {});
+      }
+      if (x < g.x1 - 1 || x > g.x2 + 1) {
+        P.takeoff = g; dropY = y; P.ground = null; vy = 0; if (ai.mode) cancelAI();
+      } else { y = ly(g, x); vy = 0; }
+    }
+
+    // ---- wall detection (air) ----
+    let wall = null;
+    if (!P.ground) {
+      if (noCling === 0 && !down && (vy >= -2 * k || clinging)) {
+        const by = y - P.h * 0.45;
+        for (const w of walls) {
+          if (by < w.y1 || by > w.y2) continue;
+          const wxx = wx(w, by), d = wxx - x;
+          if (Math.abs(d) > hw + 4) continue;
+          const side = Math.abs(d) < 1 ? dir : (d > 0 ? 1 : -1);
+          if (dir !== 0 && dir === side) { wall = { side, x: wxx }; break; }
+        }
+      }
+      if (wall) { wallCoy = 6; wallSide = wall.side; } else if (wallCoy > 0) wallCoy--;
+    }
+    clinging = !!wall;
+
+    // ---- jumping ----
+    if (jb > 0 && coyote > 0) {
+      if (P.ground) { P.takeoff = P.ground; dropY = y; }
+      vy = -10.5 * k; P.ground = null; coyote = 0; jb = 0; airJump = true; airFrames = 0; clinging = false; wall = null;
+      dust(ox + x, oy + y, 3, P.h * 0.4, P.h * 0.08);
+    } else if (pressed && !P.ground) {
+      if (wall || wallCoy > 0) {
+        const s = wall ? wall.side : wallSide;
+        vx = -s * 5 * k; vy = -9.5 * k; P.face = -s; noCling = 10; wallCoy = 0; airJump = true; clinging = false; wall = null; jb = 0;
+        wallChain++; climbT = 0;
+        emit('walljump', { chain: wallChain });
+        if (wallChain >= 2) trick('Wall Hop x' + wallChain, 30 * wallChain);
+      } else if (airJump) {
+        airJump = false; vy = -9 * k; spinT = 0; spinDir = P.face; jb = 0;
+        emit('flip', {});
+      }
+    }
+
+    // ---- air movement ----
+    if (!P.ground) {
+      coyote = Math.max(0, coyote - 1); airFrames++;
+      if (wall) {
+        x = wall.x - wall.side * hw; vx = 0; P.face = wall.side;
+        climbT++;
+        vy = climbT > 18 ? -1.3 * k : 0.9 * k;
+      } else {
+        climbT = 0;
+        if (dir) {
+          P.face = dir;
+          if (Math.abs(vx) < maxV || dir * vx < 0) vx += dir * 0.55 * k;
+        } else vx *= 0.985;
+        if (Math.abs(vx) > maxV) vx *= 0.97;
+        vy = Math.min(vy + grav, 14 * k);
+      }
+      const prevY = y;
+      x += vx; y += vy;
+      if (x < hw) { x = hw; vx = Math.max(vx, 0); } else if (x > dw - hw) { x = dw - hw; vx = Math.min(vx, 0); }
+      // landing
+      if (vy >= 0) {
+        let hit = null, hy = 1e9;
+        for (const p of plats) {
+          if (p === P.dropS && dropT > 0) continue;
+          if (x < p.x1 - 1 || x > p.x2 + 1) continue;
+          const l = ly(p, clamp(x, p.x1, p.x2));
+          if (prevY <= l + 3 && y >= l && l < hy) { hit = p; hy = l; }
+        }
+        if (hit) {
+          const impact = vy;
+          P.ground = hit; y = hy; vy = 0;
+          if (airFrames > 6) {
+            P.squash = clamp(impact / (10 * k), 0.25, 1);
+            dust(ox + x, oy + y, 6, P.h * 0.6, P.h * 0.12);
+            emit('land', { surface: hit.label });
+            if (P.takeoff && P.takeoff !== hit) trick('Table Hop', 50);
+            if (y - dropY > 3 * P.h) trick('Big Drop', 40);
+            if (spinT >= 0 || T - flipEnd < 0.2) trick('Flip Landing', 20);
+          }
+          spinT = -1; P.spin = 0; wallChain = 0; climbT = 0;
+          P.dropS = null; dropT = 0;
+        }
+      }
+    }
+
+    // ---- spin ----
+    if (spinT >= 0) {
+      spinT += DT;
+      if (spinT >= 0.45) { spinT = -1; P.spin = 0; flipEnd = T; }
+      else P.spin = TAU * spinDir * (spinT / 0.45);
+    }
+
+    // ---- idle AI ----
+    if (P.ground && !(dir || jumpHeld || down)) {
+      idle++;
+      if (!ai.mode && idle >= 120) pickBehaviour(x);
+      if (ai.mode && ai.mode !== 'walk') {
+        ai.t += DT;
+        if (ai.mode === 'sit' && ai.t > 20) P.bubble = 'zzz';
+        if (ai.t >= ai.dur) { cancelAI(); if (idle >= 120) pickBehaviour(x); }
+      }
+    } else if (!P.ground) idle = 0;
+
+    // ---- scale smoothing ----
+    const target = P.ground ? P.ground.h : fitH(y);
+    P.h += (target - P.h) * 0.12;
+
+    // ---- act ----
+    let act;
+    if (P.ground) {
+      if (ai.mode && ai.mode !== 'walk') act = ai.mode;
+      else if (Math.abs(vx) > 0.3 * k) act = 'run';
+      else act = 'idle';
+    } else if (clinging) act = 'wall';
+    else act = vy < 0 ? 'jump' : 'fall';
+    P.act = act;
+    P.speed = clamp(Math.abs(vx) / maxV, 0, 1);
+    P.squash *= 0.88; if (P.squash < 0.01) P.squash = 0;
+    if (!ai.mode) P.bubble = P.bubble && ['om', '?', 'zzz'].includes(P.bubble) ? '' : P.bubble;
+
+    // speed lines
+    if (Math.abs(vx) > 0.8 * maxV && speedCd === 0) {
+      const f = Math.sign(vx);
+      particles.push({ type: 'line', x: ox + x - f * hw * 1.5, y: oy + y - P.h * (0.2 + Math.random() * 0.6), vx: -f * 0.8, vy: 0, life: 10, max: 10, r: P.h * 0.5 * f });
+      speedCd = 3;
+    }
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const q = particles[i]; q.x += q.vx; q.y += q.vy; if (q.type === 'dust') q.vy *= 0.96;
+      if (--q.life <= 0) particles.splice(i, 1);
+    }
+
+    P.nx = x / dw; P.ny = y / dh; P.vx = vx; P.vy = vy;
+  }
+
+  // ---------- ghosts ----------
+  const ghosts = new Map();
+  function setGhosts(list) {
+    const seen = new Set();
+    for (const g of (list || [])) {
+      if (!g || g.id == null || !num(g.x) || !num(g.y)) continue;
+      seen.add(g.id);
+      let o = ghosts.get(g.id);
+      if (!o) { o = { x: g.x, y: g.y }; ghosts.set(g.id, o); }
+      Object.assign(o, { tx: g.x, ty: g.y, act: g.act || 'idle', face: g.face || 1, spin: g.spin || 0, color: g.color, name: g.name });
+    }
+    for (const id of [...ghosts.keys()]) if (!seen.has(id)) ghosts.delete(id);
+  }
+
+  // ---------- render ----------
+  function surfaceBelow(x, y) {
+    if (P.ground) return ly(P.ground, clamp(x, P.ground.x1, P.ground.x2));
+    let best = null;
+    for (const p of plats) {
+      if (x < p.x1 || x > p.x2) continue;
+      const l = ly(p, x);
+      if (l >= y - 2 && (best === null || l < best)) best = l;
+    }
+    return best;
+  }
+
+  function drawSurfaces() {
+    ctx.save();
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    for (const p of userPlats) {
+      ctx.setLineDash([7, 5]); ctx.strokeStyle = '#ffe14d';
+      ctx.beginPath(); ctx.moveTo(ox + p.x1, oy + p.y1); ctx.lineTo(ox + p.x2, oy + p.y2); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#ffe14d'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 3;
+      ctx.fillText(p.label, ox + p.x1 + 2, oy + p.y1 - 3);
+      ctx.shadowBlur = 0;
+    }
+    for (const w of walls) {
+      if (w.edge) continue;
+      ctx.setLineDash([7, 5]); ctx.strokeStyle = '#4de1ff';
+      ctx.beginPath(); ctx.moveTo(ox + w.x1, oy + w.y1); ctx.lineTo(ox + w.x2, oy + w.y2); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#4de1ff'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 3;
+      ctx.fillText(w.label, ox + w.x1 + 4, oy + w.y1 + 11);
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+  }
+
+  function drawShadow(x, y, h, groundY) {
+    if (groundY == null) return;
+    const dist = Math.max(0, groundY - y);
+    const f = 1 - Math.min(0.7, dist / (h * 6));
+    const rx = h * 0.32 * f;
+    ctx.save();
+    ctx.globalAlpha = 0.32 * f;
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(ox + x, oy + groundY, rx, rx * 0.28, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, W, H);
+    if (photoCanvas) ctx.drawImage(photoCanvas, ox, oy, dw, dh);
+    if (opts.showSurfaces) drawSurfaces();
+
+    const px = P.nx * dw, py = P.ny * dh;
+
+    // ghosts
+    for (const g of ghosts.values()) {
+      g.x += (g.tx - g.x) * 0.25; g.y += (g.ty - g.y) * 0.25;
+      const gy = g.y * dh;
+      const gh = fitH(gy);
+      drawNinja(ctx, { x: ox + g.x * dw, y: oy + gy, h: gh, face: g.face, act: g.act, t: T, speed: g.act === 'run' ? 0.6 : 0, spin: g.spin, squash: 0, color: g.color, ghost: true, name: g.name });
+    }
+
+    // shadow
+    drawShadow(px, py, P.h, surfaceBelow(px, py));
+
+    // night glow keeps the ninja bright
+    if (opts.filter === 'night') {
+      const cx = ox + px, cy = oy + py - P.h * 0.5, r = P.h * 3.2;
+      const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gr.addColorStop(0, 'rgba(255,225,160,.38)'); gr.addColorStop(1, 'rgba(255,225,160,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gr;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.restore();
+    }
+
+    // particles
+    for (const q of particles) {
+      const a = clamp(q.life / q.max, 0, 1);
+      if (q.type === 'dust') {
+        ctx.fillStyle = `rgba(255,255,255,${0.55 * a})`;
+        ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1.6 - a * 0.6), 0, TAU); ctx.fill();
+      } else {
+        ctx.strokeStyle = `rgba(255,255,255,${0.6 * a})`; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + q.r, q.y); ctx.stroke();
+      }
+    }
+
+    drawNinja(ctx, { x: ox + px, y: oy + py, h: P.h, face: P.face, act: P.act, t: T, speed: P.speed, spin: P.spin, squash: P.squash, color: color_, bubble: P.bubble || undefined });
+  }
+
+  // ---------- input ----------
+  const KEYMAP = {
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', ArrowDown: 'down', KeyS: 'down',
+  };
+  function onKey(e, v) {
+    const k = KEYMAP[e.code];
+    if (!k) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    keys[k] = v; e.preventDefault();
+  }
+  const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
+  const onBlur = () => { keys.left = keys.right = keys.jump = keys.down = false; };
+  window.addEventListener('keydown', kd);
+  window.addEventListener('keyup', ku);
+  window.addEventListener('blur', onBlur);
+
+  // ---------- loop ----------
+  let raf = 0, last = 0, acc = 0, alive = true;
+  function frame(now) {
+    if (!alive) return;
+    raf = requestAnimationFrame(frame);
+    if (!last) last = now;
+    acc += Math.min(0.1, (now - last) / 1000); last = now;
+    let n = 0;
+    while (acc >= DT && n++ < 6) { step(); acc -= DT; }
+    render();
+  }
+
+  const ro = new ResizeObserver(() => { if (alive) { layout(); render(); } });
+  layout();
+  spawn();
+  ro.observe(canvas.parentElement || document.body);
+  raf = requestAnimationFrame(frame);
+
+  return {
+    input,
+    setGhosts,
+    getPlayer() {
+      return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_ };
+    },
+    setOptions(o = {}) {
+      if (typeof o.showSurfaces === 'boolean') opts.showSurfaces = o.showSurfaces;
+      if (o.filter && o.filter !== opts.filter) { opts.filter = o.filter; buildPhoto(); }
+    },
+    destroy() {
+      alive = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', onBlur);
+    },
+  };
+}
