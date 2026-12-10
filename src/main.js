@@ -347,7 +347,7 @@ async function showClear(ms, pts) {
   lastMs = ms;
   $('clear').classList.remove('hidden');
   $('cTime').textContent = fmt(ms);
-  const lb = $('cLb'); lb.innerHTML = '<div class="none">Saving your time…</div>';
+  const lb = $('cLb'); lb.innerHTML = '<div class="shim"></div><div class="shim"></div><div class="shim"></div>';
   const cv = $('cNinja'), ctx = cv.getContext('2d'), t0 = performance.now();
   const draw = () => {
     cLoop = requestAnimationFrame(draw);
@@ -373,7 +373,7 @@ async function showClear(ms, pts) {
     const c = document.createElement('span'); c.textContent = fmt(r.time_ms);
     d.append(a, b, c); lb.appendChild(d);
   });
-  if (!rows.length) lb.innerHTML = '<div class="none">Leaderboard is warming up…</div>';
+  if (!rows.length) lb.innerHTML = '<div class="none">First clear here! You\'re the champion 👑</div>';
 }
 $('cAgain').onclick = () => { hideClear(); score = 0; setHud(0, 6, 0); try { game?.restart?.(); } catch (e) { /* ignore */ } };
 $('cHome').onclick = () => goHome();
@@ -386,7 +386,7 @@ $('cShare').onclick = async () => {
 
 function setHint() {
   const h = $('hint');
-  h.textContent = isTouch ? 'Run, JUMP, JUMP again to flip!' : '← → run · Space jump · jump again to flip · hug walls to climb';
+  h.textContent = isTouch ? '◀ ▶ run · JUMP · JUMP again to flip' : '← → run · Space jump · jump again to flip · hug walls to climb';
   h.classList.remove('gone'); h.style.display = '';
   hintDone = false;
 }
@@ -394,8 +394,8 @@ function dismissHint() {
   if (hintDone) return; hintDone = true;
   const h = $('hint'); h.classList.add('gone'); setTimeout(() => { if (hintDone) h.style.display = 'none'; }, 700);
 }
-addEventListener('keydown', () => { if (current === 'play') dismissHint(); });
-$('play').addEventListener('pointerdown', () => dismissHint());
+addEventListener('keydown', e => { if (current === 'play' && (!isTouch || e.code === 'Space' || e.key === 'ArrowUp')) dismissHint(); });
+$('play').addEventListener('pointerdown', e => { if (!isTouch) dismissHint(); });
 
 // top bar
 $('backBtn').onclick = goHome;
@@ -435,7 +435,7 @@ if (isTouch) {
   const bind = (el, key) => {
     const held = new Set();
     const sync = () => { if (game) game.input[key] = held.size > 0; el.classList.toggle('on', held.size > 0); };
-    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); held.add(e.pointerId); dismissHint(); sync(); });
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); held.add(e.pointerId); if (key === 'jump') dismissHint(); sync(); });
     const up = e => { held.delete(e.pointerId); sync(); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     el.addEventListener('contextmenu', e => e.preventDefault());

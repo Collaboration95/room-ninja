@@ -150,3 +150,6 @@ button.pill:active{transform:translate(3px,3px);box-shadow:none}
 #count.hot{animation:bounce 1.6s ease-in-out infinite;background:#fff3b0;box-shadow:3px 3px 0 var(--ink),0 0 14px 4px rgba(255,190,11,.85)}
 @keyframes bounce{0%,100%{transform:translateY(0)}20%{transform:translateY(-5px) scale(1.06)}40%{transform:translateY(0)}}
 .toast{z-index:99}
+
+.lb .shim{height:30px;padding:0;background:linear-gradient(90deg,#f2e2c9,#fff0da,#f2e2c9);background-size:200% 100%;animation:sk 1.2s linear infinite}
+.touch-on .hint{bottom:calc(136px + var(--sab));font-size:12px;padding:5px 10px;max-width:calc(100% - 24px)}
