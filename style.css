@@ -166,7 +166,7 @@ button.pill:active{transform:translate(3px,3px);box-shadow:none}
 .keys.dim{opacity:.4}
 .keys div{display:flex;align-items:center;gap:8px}
 .keys kbd{font:inherit;font-weight:700;font-size:15px;background:#fff;border:2px solid var(--ink);border-bottom-width:4px;border-radius:8px;padding:1px 9px;min-width:30px;text-align:center}
-@media(pointer:fine){body:not(.touch-on) .keys{display:flex}}
+@media(pointer:fine){#play:not(.touch-on) .keys{display:flex}}
 
 /* desktop home */
 @media(min-width:900px){
