@@ -13,7 +13,7 @@ function supportsCtxFilter() {
   } catch (e) { return false; }
 }
 
-export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
+export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {}) {
   const ctx = canvas.getContext('2d');
   const hasFilter = supportsCtxFilter();
   const input = { left: false, right: false, jump: false };
@@ -168,6 +168,94 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     P.h = P.ground.h;
   }
 
+  // ---------- snack run ----------
+  const SNACKS = 6;
+  function hashSeed(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+    h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  const seedStr = seed == null ? String(Math.random()) : String(seed);
+  function makeRng() {
+    let a = hashSeed(seedStr);
+    return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  let snacks = [], collected = 0, started = false, cleared = false, runFrames = 0, runPoints = 0, celeb = 0;
+  const shuffle = (arr, rnd) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+  function snackPos(s) {
+    const p = s.p, x = p.x1 + (p.x2 - p.x1) * s.u;
+    return { x, y: ly(p, x) - s.mul * p.h, size: 0.55 * p.h };
+  }
+  function placeSnacks() {
+    const rnd = makeRng();
+    snacks = []; collected = 0;
+    const base = userPlats.length ? userPlats : [floor];
+    const ok = base.filter(p => (p.ny1 + p.ny2) / 2 - 0.0 > 0.08 && p.nx2 - p.nx1 >= 0.03);
+    const pool = ok.length ? ok : [floor];
+    const byY = pool.slice().sort((a, b) => (a.ny1 + a.ny2) - (b.ny1 + b.ny2));
+    const high = shuffle(byY.slice(0, Math.max(1, Math.floor(byY.length / 2))), rnd);
+    const order = [];
+    for (const p of high.slice(0, 2)) order.push(p);
+    for (const p of shuffle(pool.filter(p => !order.includes(p)), rnd)) order.push(p);
+    let guard = 0;
+    while (order.length < SNACKS && guard++ < 50) order.push(pool[Math.floor(rnd() * pool.length)]);
+    for (let i = 0; i < SNACKS; i++) {
+      const p = order[i % order.length];
+      let u = 0.15 + rnd() * 0.7;
+      for (let t = 0; t < 8; t++) {
+        if (snacks.every(o => o.p !== p || Math.abs(o.u - u) > 0.25)) break;
+        u = 0.1 + rnd() * 0.8;
+      }
+      let mul = 0.6 + rnd() * 0.6;
+      const yAt = ly(p, p.x1 + (p.x2 - p.x1) * u);
+      while (mul > 0.6 && yAt - mul * p.h - 0.3 * p.h < 0.08 * dh) mul -= 0.1;
+      mul = Math.max(0.6, mul);
+      snacks.push({ p, u, mul, got: false, ph: rnd() * TAU });
+    }
+  }
+  function resetRun() {
+    started = false; cleared = false; runFrames = 0; runPoints = 0; celeb = 0; collected = 0;
+    particles.length = 0;
+    placeSnacks();
+  }
+  function popSnack(sp) {
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * TAU, v = (0.8 + Math.random() * 1.8) * (sp.size / 16);
+      particles.push({ type: 'pop', x: sp.x, y: sp.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.5, life: 28 + Math.random() * 12, max: 40, r: sp.size * (0.05 + Math.random() * 0.06), hue: Math.random() < 0.5 ? 45 : 340 });
+    }
+    particles.push({ type: 'text', text: '+100', x: sp.x, y: sp.y - sp.size * 0.4, vx: 0, vy: -0.9, life: 55, max: 55, r: Math.max(14, sp.size * 0.9) });
+  }
+  function celebrate() {
+    celeb = 120;
+  }
+  function snackStep() {
+    const px = P.nx * dw, py = P.ny * dh;
+    for (const s of snacks) {
+      if (s.got) continue;
+      const sp = snackPos(s), r = sp.size * 0.5;
+      if (Math.abs(sp.x - px) < P.h * 0.28 + r && sp.y > py - P.h - r * 0.6 && sp.y < py + r * 0.4) {
+        s.got = true; collected++;
+        popSnack(sp);
+        runPoints += 0; // points are added in trick()
+        emit('snack', { left: SNACKS - collected, total: SNACKS });
+        trick('Yum!', 100);
+        if (collected >= SNACKS && !cleared) {
+          cleared = true;
+          emit('clear', { time_ms: Math.round(runFrames * 1000 / 60), points: runPoints });
+          celebrate();
+        }
+      }
+    }
+    if (celeb > 0) {
+      celeb--;
+      for (let i = 0; i < 3; i++) {
+        const x = clamp(-ox + Math.random() * W, 0, dw);
+        particles.push({ type: 'confetti', x, y: -10 - Math.random() * 20, vx: (Math.random() - 0.5) * 1.2, vy: 1.8 + Math.random() * 2.2, life: 150, max: 150, r: 4 + Math.random() * 4, rot: Math.random() * TAU, hue: Math.floor(Math.random() * 360) });
+      }
+    }
+  }
+
   function layout() {
     const par = canvas.parentElement;
     W = Math.max(1, (par && par.clientWidth) || window.innerWidth);
@@ -223,7 +311,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
   }
 
   // ---------- physics step ----------
-  function trick(name, points) { emit('trick', { name, points }); }
+  function trick(name, points) { runPoints += points; emit('trick', { name, points }); }
 
   function step() {
     T += DT;
@@ -234,7 +322,8 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     const jumpHeld = keys.jump || input.jump, down = keys.down;
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
     const pressed = jumpHeld && !prevJump; prevJump = jumpHeld;
-    if (dir || jumpHeld || down) { idle = 0; if (ai.mode) cancelAI(); }
+    if (dir || jumpHeld || down) { idle = 0; if (ai.mode) cancelAI(); if (!started) started = true; }
+    if (started && !cleared) runFrames++;
     if (pressed) jb = 6;
     if (dropT > 0) dropT--; if (noCling > 0) noCling--; if (turnCd > 0) turnCd--; if (speedCd > 0) speedCd--;
 
@@ -393,6 +482,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     else if (kind_ === 'bird' && (flapT > 0 || gliding)) act = 'fly';
     else act = vy < 0 ? 'jump' : 'fall';
     if (flapT > 0) flapT--;
+    if (celeb > 0 && P.ground) act = celeb > 60 ? 'stretch' : 'wave';
     P.act = act;
     P.speed = clamp(Math.abs(vx) / maxV, 0, 1);
     P.squash *= 0.88; if (P.squash < 0.01) P.squash = 0;
@@ -407,11 +497,12 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
 
     // particles
     for (let i = particles.length - 1; i >= 0; i--) {
-      const q = particles[i]; q.x += q.vx; q.y += q.vy; if (q.type === 'dust') q.vy *= 0.96;
+      const q = particles[i]; q.x += q.vx; q.y += q.vy; if (q.type === 'dust') q.vy *= 0.96; else if (q.type === 'pop') q.vy += 0.05; else if (q.type === 'confetti') { q.rot += 0.15; q.x += Math.sin(q.rot * 0.7) * 0.5; }
       if (--q.life <= 0) particles.splice(i, 1);
     }
 
     P.nx = x / dw; P.ny = y / dh; P.vx = vx; P.vy = vy;
+    snackStep();
     if (cover) {
       const tgt = clamp(x + P.face * P.h * 1.1 - W / 2, 0, Math.max(0, dw - W));
       camX += (tgt - camX) * 0.1; ox = -camX;
@@ -479,6 +570,46 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     ctx.restore();
   }
 
+  function drawDumpling(cx, cy, w, t, i, got) {
+    const h = w * 0.82;
+    // glow
+    const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 1.1);
+    gr.addColorStop(0, 'rgba(255,240,170,.75)'); gr.addColorStop(0.5, 'rgba(255,220,120,.28)'); gr.addColorStop(1, 'rgba(255,220,120,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gr; ctx.fillRect(cx - w * 1.2, cy - w * 1.2, w * 2.4, w * 2.4); ctx.restore();
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = w * 0.12; ctx.shadowOffsetY = w * 0.05;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, h * 0.28);
+    ctx.bezierCurveTo(-w * 0.62, -h * 0.05, -w * 0.3, -h * 0.5, 0, -h * 0.5);
+    ctx.bezierCurveTo(w * 0.3, -h * 0.5, w * 0.62, -h * 0.05, w * 0.5, h * 0.28);
+    ctx.bezierCurveTo(w * 0.45, h * 0.5, -w * 0.45, h * 0.5, -w * 0.5, h * 0.28);
+    ctx.closePath();
+    ctx.fillStyle = '#fff8ea'; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = Math.max(1.5, w * 0.06); ctx.strokeStyle = '#e0b97a'; ctx.stroke();
+    // pleats
+    ctx.lineWidth = Math.max(1, w * 0.045); ctx.lineCap = 'round'; ctx.strokeStyle = '#d9b27a';
+    for (let k = -2; k <= 2; k++) {
+      const x0 = k * w * 0.13, y0 = -h * 0.5 + Math.abs(k) * h * 0.035;
+      ctx.beginPath(); ctx.moveTo(x0, y0 + 1); ctx.quadraticCurveTo(x0 + k * w * 0.03, y0 + h * 0.13, x0 + k * w * 0.07, y0 + h * 0.2); ctx.stroke();
+    }
+    // face
+    ctx.fillStyle = '#3a2a22';
+    ctx.beginPath(); ctx.arc(-w * 0.17, h * 0.1, w * 0.05, 0, TAU); ctx.arc(w * 0.17, h * 0.1, w * 0.05, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,120,140,.55)';
+    ctx.beginPath(); ctx.ellipse(-w * 0.3, h * 0.2, w * 0.08, w * 0.05, 0, 0, TAU); ctx.ellipse(w * 0.3, h * 0.2, w * 0.08, w * 0.05, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#3a2a22'; ctx.lineWidth = Math.max(1, w * 0.03);
+    ctx.beginPath(); ctx.arc(0, h * 0.14, w * 0.06, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.restore();
+    // sparkle (occasional)
+    const sp = Math.sin(t * 1.7 + i * 2.1);
+    if (sp > 0.8) {
+      const a = (sp - 0.8) / 0.2, sx = cx + w * 0.45, sy = cy - h * 0.5, r = w * 0.28 * a;
+      ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = '#ffe680'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.quadraticCurveTo(sx, sy, sx + r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + r); ctx.quadraticCurveTo(sx, sy, sx - r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - r); ctx.fill(); ctx.restore();
+    }
+  }
+
   function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -508,10 +639,27 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.restore();
     }
 
+    // snacks
+    for (let i = 0; i < snacks.length; i++) {
+      const s = snacks[i]; if (s.got) continue;
+      const sp = snackPos(s);
+      drawDumpling(ox + sp.x, oy + sp.y + Math.sin(T * 2.4 + s.ph) * sp.size * 0.07, sp.size, T, i);
+    }
+
     // particles
     for (const q of particles) {
       const a = clamp(q.life / q.max, 0, 1);
-      if (q.type === 'dust') {
+      if (q.type === 'pop') {
+        ctx.fillStyle = `hsla(${q.hue},95%,65%,${a})`;
+        ctx.beginPath(); ctx.arc(ox + q.x, oy + q.y, q.r * (0.5 + a * 0.7), 0, TAU); ctx.fill();
+      } else if (q.type === 'confetti') {
+        ctx.save(); ctx.translate(ox + q.x, oy + q.y); ctx.rotate(q.rot); ctx.fillStyle = `hsla(${q.hue},90%,60%,${Math.min(1, a * 3)})`;
+        ctx.fillRect(-q.r / 2, -q.r / 4, q.r, q.r / 2); ctx.restore();
+      } else if (q.type === 'text') {
+        ctx.save(); ctx.globalAlpha = Math.min(1, a * 2); ctx.font = `800 ${q.r}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = q.r * 0.2; ctx.strokeStyle = 'rgba(80,40,0,.85)'; ctx.lineJoin = 'round'; ctx.strokeText(q.text, ox + q.x, oy + q.y);
+        ctx.fillStyle = '#ffe14d'; ctx.fillText(q.text, ox + q.x, oy + q.y); ctx.restore();
+      } else if (q.type === 'dust') {
         ctx.fillStyle = `rgba(255,255,255,${0.55 * a})`;
         ctx.beginPath(); ctx.arc(ox + q.x, oy + q.y, q.r * (1.6 - a * 0.6), 0, TAU); ctx.fill();
       } else {
@@ -555,6 +703,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
   const ro = new ResizeObserver(() => { if (alive) { layout(); render(); } });
   layout();
   spawn();
+  placeSnacks();
   ro.observe(canvas.parentElement || document.body);
   raf = requestAnimationFrame(frame);
 
@@ -562,6 +711,13 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
   return {
     input,
     setGhosts,
+    getRun() { return { collected, total: SNACKS, time_ms: Math.round(runFrames * 1000 / 60), running: started && !cleared, cleared }; },
+    restart() {
+      spawn(); P.vx = 0; P.vy = 0; P.spin = 0; P.squash = 0; P.bubble = ''; P.face = 1; spinT = -1; clinging = false; idle = 0; cancelAI();
+      P.h = P.ground.h; resetRun();
+    },
+    _snacks() { return snacks.map(s => { const p = snackPos(s); return { x: p.x / dw, y: p.y / dh, got: s.got }; }); },
+    _warp(nx, ny) { P.nx = nx; P.ny = ny; P.ground = null; P.vx = 0; P.vy = 0; },
     getPlayer() {
       return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_, kind: kind_ };
     },
