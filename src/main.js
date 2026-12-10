@@ -341,7 +341,7 @@ async function showClear(ms, pts) {
   };
   draw();
   let mineDone = false;
-  try { await submitScore({ room_id: room.id, name: me.name, kind: me.kind, color: me.color, time_ms: ms, points: pts }); mineDone = true; } catch (e) { console.warn(e); }
+  if (!DEMO) try { await submitScore({ room_id: room.id, name: me.name, kind: me.kind, color: me.color, time_ms: ms, points: pts }); mineDone = true; } catch (e) { console.warn(e); }
   let rows = [];
   try { rows = await topScores(room.id); } catch (e) { console.warn(e); }
   if (curRoom !== room) return;
