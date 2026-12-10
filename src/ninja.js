@@ -185,8 +185,8 @@ function paint(c, s, k, ghost) {
       breathe = 1;
       const th = 0.5 * Math.sin(t * 2.3);
       const th2 = 0.5 * Math.sin(t * 2.3 + PI);
-      const shin = (kx, ky, a) => [kx + 12.5 * Math.sin(a), ky + 12.5 * Math.cos(a)];
-      const kB = [11, -4.2], kF = [14, -3.7];
+      const shin = (kx, ky, a) => [kx + 14 * Math.sin(a), ky + 14 * Math.cos(a)];
+      const kB = [8, -4.5], kF = [14, -3.7];
       legs = [
         [[-3, -4], kB, shin(kB[0], kB[1], th2 - 0.04)],
         [[4, -4], kF, shin(kF[0], kF[1], th + 0.04)],
@@ -299,7 +299,7 @@ function paint(c, s, k, ghost) {
   // katana on the back (handle over the shoulder)
   if (detail) {
     c.beginPath();
-    c.moveTo(-17, -38); c.lineTo(5, -13);
+    c.moveTo(-17, -38); c.lineTo(-3, -23);
     c.strokeStyle = OUT; c.lineWidth = 7; c.lineCap = 'round'; c.stroke();
     c.strokeStyle = '#7a4a45'; c.lineWidth = 4.4; c.stroke();
     c.beginPath();
