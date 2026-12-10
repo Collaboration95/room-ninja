@@ -119,11 +119,13 @@ document.getElementById('bn').onclick = e => { fi = (fi + 1) % 3; game.setOption
 
 // a ghost wandering about
 let gt = 0;
-setInterval(() => { gt += 0.1; game.setGhosts([{ id: 'g1', x: .45 + .1 * Math.sin(gt), y: .66, act: 'run', face: Math.cos(gt) > 0 ? 1 : -1, spin: 0, color: '#3a86ff', name: 'Mia' }]); }, 100);
+setInterval(() => { gt += 0.1; game.setGhosts([{ id: 'g1', x: .45 + .1 * Math.sin(gt), y: .66, act: 'run', face: Math.cos(gt) > 0 ? 1 : -1, spin: 0, color: '#3a86ff', name: 'Mia', kind: 'cat' }]); }, 100);
 
 // ?auto : scripted inputs (run right, jump, double jump). Optional &filter=night &surfaces
 const q = new URLSearchParams(location.search);
 if (q.has('surfaces')) { surf = true; game.setOptions({ showSurfaces: true }); }
+if (q.get('kind')) game.setCharacter(q.get('kind'));
+if (q.get('color')) game.setColor(q.get('color'));
 if (q.get('filter')) game.setOptions({ filter: q.get('filter') });
 if (q.has('sim')) {
   // deterministic: frame-scripted inputs (60 fps), e.g. ?sim=70 ; script via &s=right:0-40,jump:30-34

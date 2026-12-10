@@ -53,6 +53,8 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
 
   // ---------- layout ----------
   let W = 300, H = 200, dpr = 1, dw = 300, dh = 200, ox = 0, oy = 0;
+  let cover = false, camX = 0;
+  const PAD_BOTTOM = 110; // touch controls area in portrait cover mode
   let fit = { a: 0, b: 30 }; // h = a*y + b
   let bgCanvas = null, photoCanvas = null;
 
@@ -141,8 +143,14 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     takeoff: null, dropS: null,
   };
   let color_ = color || '#e63946';
-  let coyote = 6, jb = 0, airJump = true, airFrames = 0, dropT = 0, dropY = 0;
-  let spinT = -1, spinDir = 1, flipEnd = -10, wallChain = 0, wallCoy = 0, wallSide = 0, noCling = 0, climbT = 0;
+  let kind_ = 'ninja', flapT = 0, gliding = false;
+  const KINDS = {
+    ninja: { jump: 10.5, air: 1, airV: 9, grav: 1, speed: 1, cling: true },
+    cat: { jump: 11.3, air: 2, airV: 9.6, grav: 1, speed: 1.3, cling: false },
+    bird: { jump: 8, air: 6, airV: 6.5, grav: 0.55, speed: 1, cling: false },
+  };
+  let coyote = 6, jb = 0, airLeft = 1, airFrames = 0, dropT = 0, dropY = 0;
+  let spinT = -1, flipEnd = -10, wallChain = 0, wallCoy = 0, wallSide = 0, noCling = 0, climbT = 0;
   let clinging = false, prevJump = false, idle = 0, turnCd = 0, speedCd = 0, T = 0;
   const ai = { mode: null, t: 0, dur: 0, tx: 0, dir: 1, sat: false };
   const particles = [];
@@ -168,8 +176,14 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     canvas.style.width = '100%'; canvas.style.height = '100%'; canvas.style.display = 'block';
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     const iw = image.naturalWidth || image.width || 1, ih = image.naturalHeight || image.height || 1;
-    const sc = Math.min(W / iw, H / ih);
-    dw = iw * sc; dh = ih * sc; ox = (W - dw) / 2; oy = (H - dh) / 2;
+    cover = (iw / ih) > (W / H) * 1.05 && H > W;
+    if (cover) {
+      const sc = (H - PAD_BOTTOM) / ih;
+      dw = iw * sc; dh = ih * sc; oy = 0; camX = clamp(P.nx * dw - W / 2, 0, Math.max(0, dw - W)); ox = -camX;
+    } else {
+      const sc = Math.min(W / iw, H / ih);
+      dw = iw * sc; dh = ih * sc; ox = (W - dw) / 2; oy = (H - dh) / 2;
+    }
     applyLayout();
     P.h = P.ground ? P.ground.h : fitH(P.ny * dh);
     particles.length = 0;
@@ -214,7 +228,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
   function step() {
     T += DT;
     let x = P.nx * dw, y = P.ny * dh, vx = P.vx, vy = P.vy;
-    const k = P.h / 30, hw = P.h * 0.2, maxV = 4.2 * k, grav = 0.42 * k;
+    const k = P.h / 30, hw = P.h * 0.2, K = KINDS[kind_], maxV = 4.2 * k * K.speed, grav = 0.42 * k * K.grav;
 
     const left = keys.left || input.left, right = keys.right || input.right;
     const jumpHeld = keys.jump || input.jump, down = keys.down;
@@ -235,12 +249,12 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     // ---- grounded movement ----
     if (P.ground) {
       const g = P.ground;
-      coyote = 6; airJump = true; airFrames = 0;
+      coyote = 6; airLeft = K.air; airFrames = 0;
       if (aiWalk) {
         vx = ai.dir * 0.45 * maxV; P.face = ai.dir;
       } else if (dir) {
         if (dir * vx < 0) {
-          if (Math.abs(vx) > 1.5 * k && turnCd === 0) { dust(ox + x, oy + y, 3, P.h * 0.5, P.h * 0.1); turnCd = 10; }
+          if (Math.abs(vx) > 1.5 * k && turnCd === 0) { dust(x, y, 3, P.h * 0.5, P.h * 0.1); turnCd = 10; }
           vx += dir * 0.9 * k * 2;
         } else vx += dir * 0.9 * k;
         P.face = dir;
@@ -262,7 +276,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     // ---- wall detection (air) ----
     let wall = null;
     if (!P.ground) {
-      if (noCling === 0 && !down && (vy >= -2 * k || clinging)) {
+      if (K.cling !== undefined && noCling === 0 && !down && (vy >= -2 * k || clinging)) {
         const by = y - P.h * 0.45;
         for (const w of walls) {
           if (by < w.y1 || by > w.y2) continue;
@@ -272,6 +286,10 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
           if (dir !== 0 && dir === side) { wall = { side, x: wxx }; break; }
         }
       }
+      if (wall && kind_ === 'cat') {
+        vx = -wall.side * 4.5 * k; vy = Math.min(vy, -4 * k); P.face = -wall.side; noCling = 10; wall = null;
+        emit('bounce', {});
+      } else if (wall && !K.cling) wall = null;
       if (wall) { wallCoy = 6; wallSide = wall.side; } else if (wallCoy > 0) wallCoy--;
     }
     clinging = !!wall;
@@ -279,18 +297,19 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     // ---- jumping ----
     if (jb > 0 && coyote > 0) {
       if (P.ground) { P.takeoff = P.ground; dropY = y; }
-      vy = -10.5 * k; P.ground = null; coyote = 0; jb = 0; airJump = true; airFrames = 0; clinging = false; wall = null;
-      dust(ox + x, oy + y, 3, P.h * 0.4, P.h * 0.08);
+      vy = -K.jump * k; P.ground = null; coyote = 0; jb = 0; airLeft = K.air; airFrames = 0; clinging = false; wall = null;
+      dust(x, y, 3, P.h * 0.4, P.h * 0.08);
     } else if (pressed && !P.ground) {
       if (wall || wallCoy > 0) {
         const s = wall ? wall.side : wallSide;
-        vx = -s * 5 * k; vy = -9.5 * k; P.face = -s; noCling = 10; wallCoy = 0; airJump = true; clinging = false; wall = null; jb = 0;
+        vx = -s * 5 * k; vy = -9.5 * k; P.face = -s; noCling = 10; wallCoy = 0; airLeft = K.air; clinging = false; wall = null; jb = 0;
         wallChain++; climbT = 0;
         emit('walljump', { chain: wallChain });
         if (wallChain >= 2) trick('Wall Hop x' + wallChain, 30 * wallChain);
-      } else if (airJump) {
-        airJump = false; vy = -9 * k; spinT = 0; spinDir = P.face; jb = 0;
-        emit('flip', {});
+      } else if (airLeft > 0) {
+        airLeft--; vy = -K.airV * k; jb = 0;
+        if (kind_ === 'bird') { flapT = 14; emit('flap', {}); }
+        else { spinT = 0; emit('flip', {}); }
       }
     }
 
@@ -309,10 +328,13 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
         } else vx *= 0.985;
         if (Math.abs(vx) > maxV) vx *= 0.97;
         vy = Math.min(vy + grav, 14 * k);
+        gliding = kind_ === 'bird' && jumpHeld && vy > 0.6 * k && flapT <= 0;
+        if (kind_ === 'bird' && jumpHeld && vy > 0.7 * k) { vy = 0.7 * k; gliding = true; }
       }
       const prevY = y;
       x += vx; y += vy;
-      if (x < hw) { x = hw; vx = Math.max(vx, 0); } else if (x > dw - hw) { x = dw - hw; vx = Math.min(vx, 0); }
+      if (x < hw) { x = hw; vx = kind_ === 'cat' && vx < -2 * k ? 4 * k : Math.max(vx, 0); } else if (x > dw - hw) { x = dw - hw; vx = kind_ === 'cat' && vx > 2 * k ? -4 * k : Math.min(vx, 0); }
+      if (y < P.h) { y = P.h; if (vy < 0) vy = 0; }
       // landing
       if (vy >= 0) {
         let hit = null, hy = 1e9;
@@ -327,7 +349,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
           P.ground = hit; y = hy; vy = 0;
           if (airFrames > 6) {
             P.squash = clamp(impact / (10 * k), 0.25, 1);
-            dust(ox + x, oy + y, 6, P.h * 0.6, P.h * 0.12);
+            dust(x, y, 6, P.h * 0.6, P.h * 0.12);
             emit('land', { surface: hit.label });
             if (P.takeoff && P.takeoff !== hit) trick('Table Hop', 50);
             if (y - dropY > 3 * P.h) trick('Big Drop', 40);
@@ -343,7 +365,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     if (spinT >= 0) {
       spinT += DT;
       if (spinT >= 0.45) { spinT = -1; P.spin = 0; flipEnd = T; }
-      else P.spin = TAU * spinDir * (spinT / 0.45);
+      else P.spin = TAU * (spinT / 0.45); // positive magnitude; drawNinja applies direction from face
     }
 
     // ---- idle AI ----
@@ -368,7 +390,9 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       else if (Math.abs(vx) > 0.3 * k) act = 'run';
       else act = 'idle';
     } else if (clinging) act = 'wall';
+    else if (kind_ === 'bird' && (flapT > 0 || gliding)) act = 'fly';
     else act = vy < 0 ? 'jump' : 'fall';
+    if (flapT > 0) flapT--;
     P.act = act;
     P.speed = clamp(Math.abs(vx) / maxV, 0, 1);
     P.squash *= 0.88; if (P.squash < 0.01) P.squash = 0;
@@ -377,7 +401,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     // speed lines
     if (Math.abs(vx) > 0.8 * maxV && speedCd === 0) {
       const f = Math.sign(vx);
-      particles.push({ type: 'line', x: ox + x - f * hw * 1.5, y: oy + y - P.h * (0.2 + Math.random() * 0.6), vx: -f * 0.8, vy: 0, life: 10, max: 10, r: P.h * 0.5 * f });
+      particles.push({ type: 'line', x: x - f * hw * 1.5, y: y - P.h * (0.2 + Math.random() * 0.6), vx: -f * 0.8, vy: 0, life: 10, max: 10, r: P.h * 0.5 * f });
       speedCd = 3;
     }
 
@@ -388,6 +412,10 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     }
 
     P.nx = x / dw; P.ny = y / dh; P.vx = vx; P.vy = vy;
+    if (cover) {
+      const tgt = clamp(x + P.face * P.h * 1.1 - W / 2, 0, Math.max(0, dw - W));
+      camX += (tgt - camX) * 0.1; ox = -camX;
+    }
   }
 
   // ---------- ghosts ----------
@@ -399,7 +427,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       seen.add(g.id);
       let o = ghosts.get(g.id);
       if (!o) { o = { x: g.x, y: g.y }; ghosts.set(g.id, o); }
-      Object.assign(o, { tx: g.x, ty: g.y, act: g.act || 'idle', face: g.face || 1, spin: g.spin || 0, color: g.color, name: g.name });
+      Object.assign(o, { tx: g.x, ty: g.y, act: g.act || 'idle', face: g.face || 1, spin: g.spin || 0, color: g.color, name: g.name, kind: g.kind || 'ninja' });
     }
     for (const id of [...ghosts.keys()]) if (!seen.has(id)) ghosts.delete(id);
   }
@@ -465,7 +493,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       g.x += (g.tx - g.x) * 0.25; g.y += (g.ty - g.y) * 0.25;
       const gy = g.y * dh;
       const gh = fitH(gy);
-      drawNinja(ctx, { x: ox + g.x * dw, y: oy + gy, h: gh, face: g.face, act: g.act, t: T, speed: g.act === 'run' ? 0.6 : 0, spin: g.spin, squash: 0, color: g.color, ghost: true, name: g.name });
+      drawNinja(ctx, { x: ox + g.x * dw, y: oy + gy, h: gh, face: g.face, act: g.act, t: T, speed: g.act === 'run' ? 0.6 : 0, spin: g.spin, squash: 0, color: g.color, kind: g.kind, ghost: true, name: g.name });
     }
 
     // shadow
@@ -485,14 +513,14 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       const a = clamp(q.life / q.max, 0, 1);
       if (q.type === 'dust') {
         ctx.fillStyle = `rgba(255,255,255,${0.55 * a})`;
-        ctx.beginPath(); ctx.arc(q.x, q.y, q.r * (1.6 - a * 0.6), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(ox + q.x, oy + q.y, q.r * (1.6 - a * 0.6), 0, TAU); ctx.fill();
       } else {
         ctx.strokeStyle = `rgba(255,255,255,${0.6 * a})`; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + q.r, q.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ox + q.x, oy + q.y); ctx.lineTo(ox + q.x + q.r, oy + q.y); ctx.stroke();
       }
     }
 
-    drawNinja(ctx, { x: ox + px, y: oy + py, h: P.h, face: P.face, act: P.act, t: T, speed: P.speed, spin: P.spin, squash: P.squash, color: color_, bubble: P.bubble || undefined });
+    drawNinja(ctx, { x: ox + px, y: oy + py, h: P.h, face: P.face, act: P.act, t: T, speed: P.speed, spin: P.spin, squash: P.squash, color: color_, kind: kind_, bubble: P.bubble || undefined });
   }
 
   // ---------- input ----------
@@ -535,8 +563,10 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
     input,
     setGhosts,
     getPlayer() {
-      return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_ };
+      return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_, kind: kind_ };
     },
+    setCharacter(k) { if (KINDS[k]) { kind_ = k; airLeft = KINDS[k].air; flapT = 0; spinT = -1; P.spin = 0; } },
+    setColor(c) { if (typeof c === 'string') color_ = c; },
     setOptions(o = {}) {
       if (typeof o.showSurfaces === 'boolean') opts.showSurfaces = o.showSurfaces;
       if (o.filter && o.filter !== opts.filter) { opts.filter = o.filter; buildPhoto(); }
