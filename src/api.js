@@ -25,7 +25,11 @@ export async function bumpPlays(id) {
   try { await supabase.rpc('bump_plays', { room_id: id }); } catch (e) { /* ignore */ }
 }
 
-async function downscale(file, maxSide = 1280) {
+export function thumbUrl(url) {
+  return typeof url === 'string' ? url.replace(/(\.[a-zA-Z0-9]+)(\?.*)?$/, '_t$1$2') : url;
+}
+
+async function downscale(file, maxSide = 1280, q = 0.85) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * k));
@@ -34,7 +38,7 @@ async function downscale(file, maxSide = 1280) {
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(bmp, 0, 0, w, h);
   if (bmp.close) bmp.close();
-  const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', 0.85));
+  const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('encode failed'))), 'image/jpeg', q));
   return { blob, width: w, height: h };
 }
 
@@ -44,7 +48,11 @@ export async function uploadAndScan(file, onStage = () => {}) {
   onStage('prepare');
   const { blob, width, height } = await downscale(file);
   onStage('upload', { blob });
-  const path = `uploads/${crypto.randomUUID()}.jpg`;
+  const uid = crypto.randomUUID();
+  const path = `uploads/${uid}.jpg`;
+  downscale(file, 420, 0.75)
+    .then(t => supabase.storage.from('rooms').upload(`uploads/${uid}_t.jpg`, t.blob, { contentType: 'image/jpeg', upsert: false }))
+    .catch(e => console.warn('thumb upload failed', e));
   const up = await supabase.storage.from('rooms').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
   if (up.error) throw up.error;
   onStage('scan');

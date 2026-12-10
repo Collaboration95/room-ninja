@@ -1,4 +1,4 @@
-import { listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom, watchRooms, submitScore, topScores, onScores } from './api.js';
+import { thumbUrl, listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom, watchRooms, submitScore, topScores, onScores } from './api.js';
 
 const $ = id => document.getElementById(id);
 const FALLBACK_PALETTE = ['#e63946', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#fb5607'];
@@ -66,8 +66,12 @@ function makeCard(r, isNew) {
   const th = document.createElement('div'); th.className = 'th';
   const im = new Image();
   im.alt = ''; im.decoding = 'async'; im.loading = 'eager';
-  im.onload = () => im.classList.add('in');
-  im.src = r.image_url;
+  const show = () => im.classList.add('in');
+  let fellBack = false;
+  im.addEventListener('load', show);
+  im.addEventListener('error', () => { if (!fellBack) { fellBack = true; im.src = r.image_url; } });
+  im.src = thumbUrl(r.image_url);
+  if (im.complete && im.naturalWidth) show();
   th.appendChild(im);
   if (r.featured) { const s = document.createElement('span'); s.className = 'star'; s.textContent = '⭐ pick'; th.appendChild(s); }
   if (isNew) { const s = document.createElement('span'); s.className = 'newtag'; s.textContent = 'new!'; th.appendChild(s); setTimeout(() => s.remove(), 6000); }

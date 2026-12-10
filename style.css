@@ -119,7 +119,7 @@ button.pill:active{transform:translate(3px,3px);box-shadow:none}
 .chip.on{background:var(--yellow)}
 /* grid images */
 .card .th{overflow:hidden;background:linear-gradient(90deg,#f2e2c9,#fff0da,#f2e2c9);background-size:200% 100%;animation:sk 1.2s linear infinite}
-.card .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}
+.card .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s}
 .card .th img.in{opacity:1}
 .card .th:has(img.in){animation:none}
 .card .star,.card .newtag{z-index:1}
