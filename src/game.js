@@ -1,5 +1,6 @@
 // Room Ninja: game engine (physics, surfaces, camera fit, idle AI, particles, ghosts).
 import { drawNinja } from './ninja.js';
+import { sfx } from './sfx.js';
 
 const DT = 1 / 60;
 const TAU = Math.PI * 2;
@@ -237,10 +238,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       if (Math.abs(sp.x - px) < P.h * 0.28 + r && sp.y > py - P.h - r * 0.6 && sp.y < py + r * 0.4) {
         s.got = true; collected++;
         popSnack(sp);
+        sfx.play('snack', collected - 1);
         emit('snack', { left: SNACKS - collected, total: SNACKS });
         trick('Yum!', 100);
         if (collected >= SNACKS && !cleared) {
-          cleared = true;
+          cleared = true; sfx.play('clear');
           emit('clear', { time_ms: Math.round(runFrames * 1000 / 60), points: runPoints });
           celebrate();
         }
@@ -310,7 +312,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   }
 
   // ---------- physics step ----------
-  function trick(name, points) { runPoints += points; emit('trick', { name, points }); }
+  function trick(name, points) { if (name !== 'Yum!') sfx.play('trick'); runPoints += points; emit('trick', { name, points }); }
 
   function step() {
     T += DT;
@@ -354,7 +356,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       if (x < hw) { x = hw; vx = 0; } else if (x > dw - hw) { x = dw - hw; vx = 0; }
       if (aiWalk && (ai.dir > 0 ? x >= ai.tx : x <= ai.tx)) {
         x = ai.dir > 0 ? Math.min(x, ai.tx) : Math.max(x, ai.tx);
-        vx = 0; ai.mode = 'sit'; ai.t = 0; P.face = ai.dir; emit('sit', {});
+        vx = 0; ai.mode = 'sit'; ai.t = 0; P.face = ai.dir; sfx.play('sit'); emit('sit', {});
       }
       if (x < g.x1 - 1 || x > g.x2 + 1) {
         P.takeoff = g; dropY = y; P.ground = null; vy = 0; if (ai.mode) cancelAI();
@@ -387,17 +389,19 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       if (P.ground) { P.takeoff = P.ground; dropY = y; }
       vy = -K.jump * k; P.ground = null; coyote = 0; jb = 0; airLeft = K.air; airFrames = 0; clinging = false; wall = null;
       dust(x, y, 3, P.h * 0.4, P.h * 0.08);
+      sfx.play(kind_ === 'bird' ? 'flap' : 'jump');
     } else if (pressed && !P.ground) {
       if (wall || wallCoy > 0) {
         const s = wall ? wall.side : wallSide;
         vx = -s * 5 * k; vy = -9.5 * k; P.face = -s; noCling = 10; wallCoy = 0; airLeft = K.air; clinging = false; wall = null; jb = 0;
         wallChain++; climbT = 0;
+        sfx.play('walljump');
         emit('walljump', { chain: wallChain });
         if (wallChain >= 2) trick('Wall Hop x' + wallChain, 30 * wallChain);
       } else if (airLeft > 0) {
         airLeft--; vy = -K.airV * k; jb = 0;
-        if (kind_ === 'bird') { flapT = 14; emit('flap', {}); }
-        else { spinT = 0; emit('flip', {}); }
+        if (kind_ === 'bird') { flapT = 14; sfx.play('flap'); emit('flap', {}); }
+        else { spinT = 0; sfx.play(kind_ === 'cat' && airLeft === 0 ? 'meow' : 'flip'); emit('flip', {}); }
       }
     }
 
@@ -436,6 +440,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
           const impact = vy;
           P.ground = hit; y = hy; vy = 0;
           if (airFrames > 6) {
+            if (impact > 3 * k) sfx.play('land');
             P.squash = clamp(impact / (10 * k), 0.25, 1);
             dust(x, y, 6, P.h * 0.6, P.h * 0.12);
             emit('land', { surface: hit.label });
@@ -709,6 +714,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   const getP = () => ({ x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, h: P.h, ground: P.ground && P.ground.label });
   return {
     input,
+    sfx,
     setGhosts,
     getRun() { return { collected, total: SNACKS, time_ms: Math.round(runFrames * 1000 / 60), running: started && !cleared, cleared }; },
     restart() {

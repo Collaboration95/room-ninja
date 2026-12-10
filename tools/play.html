@@ -19,7 +19,7 @@
 </head>
 <body>
 <div id="stage"><canvas id="c"></canvas></div>
-<div id="top"><button id="bs">surfaces</button><button id="bn">filter: none</button><button id="br">restart</button></div>
+<div id="top"><button id="bs">surfaces</button><button id="bn">filter: none</button><button id="br">restart</button><button id="bm">🔊</button></div>
 <div id="log"></div>
 <div id="hud" style="position:fixed;top:44px;left:8px;color:#fff;font:700 16px system-ui;text-shadow:0 1px 3px #000;pointer-events:none"></div>
 <div class="pad" id="l"><button data-k="left">&#9664;</button><button data-k="right">&#9654;</button></div>
@@ -114,6 +114,9 @@ for (const b of document.querySelectorAll('[data-k]')) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); set(true); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => set(false));
 }
+const bm = document.getElementById('bm');
+const showM = () => { bm.textContent = game.sfx.muted ? '\u{1F507}' : '\u{1F50A}'; }; showM();
+bm.onclick = () => { game.sfx.unlock(); game.sfx.setMuted(!game.sfx.muted); showM(); game.sfx.play('snack', 0); };
 document.getElementById('br').onclick = () => game.restart();
 const hud = document.getElementById('hud');
 (function poll() { const r = game.getRun(); hud.textContent = '\u{1F95F} ' + r.collected + '/' + r.total + '  ' + (r.time_ms / 1000).toFixed(1) + 's' + (r.cleared ? '  CLEARED' : ''); requestAnimationFrame(poll); })();
