@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ninja sheet</title>
+<style>
+  body { margin: 0; padding: 12px; background: #fbf3df; font: 12px system-ui, sans-serif; color: #3a3350; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  .cell { background: #fff8e8; border: 1px solid #e6d9b8; border-radius: 10px; padding: 6px; }
+  .cell b { display: block; margin-bottom: 2px; }
+  canvas { display: block; width: 100%; height: 190px; }
+</style>
+</head>
+<body>
+<h1>Room Ninja sheet: h=140 / 60 / 20 (facing right, left, right)</h1>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { drawNinja, PALETTE } from '../src/ninja.js';
+
+const ACTS = ['idle', 'run', 'jump', 'fall', 'wall', 'sit', 'meditate', 'look', 'stretch', 'wave'];
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+const grid = document.getElementById('grid');
+const cells = [];
+
+function addCell(title, draw) {
+  const d = document.createElement('div');
+  d.className = 'cell';
+  d.innerHTML = '<b>' + title + '</b>';
+  const cv = document.createElement('canvas');
+  d.appendChild(cv);
+  grid.appendChild(d);
+  cells.push({ cv, draw });
+}
+
+for (const act of ACTS) {
+  addCell(act, (ctx, W, H, t) => {
+    const base = H - 30;
+    const sizes = [[140, 1, W * 0.2], [60, -1, W * 0.55], [20, 1, W * 0.82]];
+    for (const [h, face, x] of sizes) {
+      let y = base;
+      if (act === 'wall') {
+        ctx.fillStyle = '#d9c9a0';
+        ctx.fillRect(x + h * 0.3, 8, 5, H);
+      }
+      if (act === 'sit') {
+        y = base - 20;
+        ctx.fillStyle = '#c99a6b';
+        ctx.fillRect(x - h * 0.7, y, h * 1.2, 9);
+      } else {
+        ctx.fillStyle = '#e6d9b8';
+        ctx.fillRect(x - h * 0.8, y, h * 1.6, 2);
+      }
+      const a = act === 'wall' ? { face: 1 } : { face };
+      drawNinja(ctx, {
+        x, y, h, face: a.face, act, t: t + h * 0.01,
+        speed: act === 'run' ? 0.5 + 0.5 * Math.sin(t * 0.8) ** 2 : 0, spin: 0,
+        squash: 0, color: PALETTE[ACTS.indexOf(act) % PALETTE.length], ghost: false,
+        bubble: act === 'meditate' && h === 140 ? 'om' : (act === 'look' && h === 140 ? '?' : undefined),
+      });
+    }
+  });
+}
+
+addCell('PALETTE (idle, h=70)', (ctx, W, H, t) => {
+  PALETTE.forEach((c, i) => drawNinja(ctx, { x: W * (0.1 + i * 0.16), y: H - 40, h: 70, face: i % 2 ? -1 : 1, act: 'idle', t: t + i, speed: 0, spin: 0, squash: 0, color: c }));
+});
+addCell('ghost + name + bubble', (ctx, W, H, t) => {
+  drawNinja(ctx, { x: W * 0.2, y: H - 30, h: 100, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0, color: PALETTE[1], ghost: true, name: 'mia', bubble: '!' });
+  drawNinja(ctx, { x: W * 0.55, y: H - 30, h: 100, face: -1, act: 'run', t, speed: 0.8, spin: 0, squash: 0, color: PALETTE[4], ghost: true, name: 'kenji' });
+  drawNinja(ctx, { x: W * 0.85, y: H - 30, h: 60, face: 1, act: 'meditate', t, speed: 0, spin: 0, squash: 0, color: PALETTE[3], name: 'zen', bubble: 'zzz' });
+});
+addCell('spin (double-jump flip) + squash', (ctx, W, H, t) => {
+  drawNinja(ctx, { x: W * 0.25, y: H - 70 - 10 * Math.sin(t * 3), h: 90, face: 1, act: 'jump', t, speed: 0.3, spin: (t * 6) % (Math.PI * 2), squash: 0, color: PALETTE[0] });
+  drawNinja(ctx, { x: W * 0.7, y: H - 30, h: 90, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0.5 + 0.5 * Math.sin(t * 4), color: PALETTE[2] });
+});
+
+function frame(ms) {
+  const t = (window.__t != null) ? window.__t : ms / 1000;
+  for (const { cv, draw } of cells) {
+    const r = cv.getBoundingClientRect();
+    const W = Math.max(10, r.width), H = Math.max(10, r.height);
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    draw(ctx, W, H, t);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
