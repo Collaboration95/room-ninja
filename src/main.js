@@ -279,7 +279,7 @@ async function startPlay(room) {
   }
   bumpPlays(room.id);
   cancelAnimationFrame(hudRaf); hudLoop();
-  if (new URLSearchParams(location.search).has('democlear')) setTimeout(() => onGameEvent('clear', { time_ms: 18200, points: 600 }), 1000);
+  if (DEMO) setTimeout(() => onGameEvent('clear', { time_ms: 18200, points: 600 }), 1000);
   if (game) {
     channel = joinRoom(room.id, me, g => game && game.setGhosts(g), n => { $('count').textContent = `👥 ${Math.max(1, n)}`; });
     posTimer = setInterval(() => { try { channel.sendPos({ kind: me.kind, ...game.getPlayer() }); } catch (e) { /* ignore */ } }, 100);
@@ -434,6 +434,7 @@ for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev
 addEventListener('resize', () => {});
 
 // ---------- boot ----------
+const DEMO = new URLSearchParams(location.search).has('democlear');
 const q = new URLSearchParams(location.search).get('room');
 if (q) openRoomById(q); else { show('home'); loadGrid(); }
 startWatch();
