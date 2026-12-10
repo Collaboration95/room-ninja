@@ -106,3 +106,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent })
   - A HUD shows "🥟 3/6" and a running timer.
   - On clear: a celebration card with "Room cleared in 23.4 s!", a submit to `scores`, the room's top-5 leaderboard (by time_ms), and buttons for Play again (`game.restart()`) and Share.
   - Realtime INSERT on `scores` for this room fires a toast like "Sneaky Dumpling cleared it in 19.2 s!".
+
+## Look + entrance (added)
+
+- `createGame(canvas, {..., kind, hat, trail})`; `game.setLook({kind,color,hat,trail})` updates the look live and replays the entrance move; `game.replayEntrance()`.
+- `getPlayer()` and the broadcast payload include `hat` and `trail`; ghosts render them.
+- Entrance plays on start, `restart()`, room switch and look change. Input is ignored while it plays.
+- Snacks never spawn within 1.5 character heights of the spawn point and only count once the run timer has started (first input).
+- Look persists in localStorage: `rn-kind`, `rn-color`, `rn-hat`, `rn-trail`; `rn_clears` counts cleared rooms and unlocks hats/trails.
