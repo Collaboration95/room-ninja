@@ -1,5 +1,6 @@
 // Room Ninja: game engine (physics, surfaces, camera fit, idle AI, particles, ghosts).
-import { drawNinja } from './ninja.js';
+import { drawNinja, drawTrail } from './ninja.js';
+import { entranceFrame, ENTRANCES, drawFx } from './entrance.js';
 import { sfx } from './sfx.js';
 
 const DT = 1 / 60;
@@ -14,7 +15,7 @@ function supportsCtxFilter() {
   } catch (e) { return false; }
 }
 
-export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {}) {
+export function createGame(canvas, { image, surfaces, color, onEvent, seed, kind, hat, trail } = {}) {
   const ctx = canvas.getContext('2d');
   const hasFilter = supportsCtxFilter();
   const input = { left: false, right: false, jump: false };
@@ -152,8 +153,9 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     ground: floor, act: 'idle', spin: 0, squash: 0, bubble: '', speed: 0,
     takeoff: null, dropS: null,
   };
-  let color_ = color || '#e63946';
-  let kind_ = 'ninja', flapT = 0, gliding = false;
+  let color_ = color || '#e63946', hat_ = hat || 'none', trail_ = trail || 'none';
+  const trailState = {};
+  let kind_ = (kind === 'cat' || kind === 'bird') ? kind : 'ninja', flapT = 0, gliding = false;
   const KINDS = {
     ninja: { jump: 10.5, air: 1, airV: 9, grav: 1, speed: 1, cling: true },
     cat: { jump: 11.3, air: 2, airV: 9.6, grav: 1, speed: 1.3, cling: false },
@@ -177,6 +179,26 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     else { P.ground = floor; P.nx = 0.5; P.ny = 0.97; }
     P.h = P.ground.h;
   }
+
+  // ---------- entrance ----------
+  let ent = null;
+  function startEntrance() {
+    ent = { t: 0, fx: false, n: 0 };
+    keys.left = keys.right = keys.jump = keys.down = false;
+  }
+  function entStep() {
+    ent.t += DT;
+    const f = entranceFrame(kind_, ent.t, P.h);
+    const k = kind_;
+    if (k === 'ninja' && ent.n === 0 && f.alpha > 0.3) { ent.n = 1; sfx.play('flip'); }
+    if (k === 'ninja' && ent.n === 1 && ent.t > 0.6) { ent.n = 2; sfx.play('flip'); }
+    if (k === 'cat' && ent.n === 0 && f.alpha > 0.3) { ent.n = 1; sfx.play('meow'); }
+    if (k === 'bird' && ent.t >= ent.n * 0.3 && ent.n < 3 && f.alpha > 0.3) { ent.n++; sfx.play('flap'); }
+    if (f.fx && !ent.fx) { ent.fx = true; sfx.play('land'); if (f.fx === 'poof') sfx.play('snack', 0); }
+    if (f.done && ent.t > ENTRANCES[k].dur + 0.9) ent = null;
+    return f;
+  }
+  const entActive = () => ent && ent.t < ENTRANCES[kind_].dur;
 
   // ---------- snack run ----------
   const SNACKS = 6;
@@ -221,7 +243,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       const yAt = ly(p, p.x1 + (p.x2 - p.x1) * u);
       while (mul > 0.6 && yAt - mul * p.h - 0.3 * p.h < 0.08 * dh) mul -= 0.1;
       mul = Math.max(0.6, mul);
-      snacks.push({ p, u, mul, got: false, ph: rnd() * TAU });
+      const spx = P.nx * dw, spy = P.ny * dh, safe = P.h * 1.5;
+      const far = (pp, uu, mm) => { const x = pp.x1 + (pp.x2 - pp.x1) * uu; return Math.hypot(x - spx, ly(pp, x) - mm * pp.h - spy) > safe; };
+      let pp = p;
+      for (let t = 0; t < 40 && !far(pp, u, mul); t++) { if (t % 4 === 3) pp = pool[Math.floor(rnd() * pool.length)]; u = 0.08 + rnd() * 0.84; }
+      snacks.push({ p: pp, u, mul, got: false, ph: rnd() * TAU });
     }
   }
   function resetRun() {
@@ -242,7 +268,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   function snackStep() {
     const px = P.nx * dw, py = P.ny * dh;
     for (const s of snacks) {
-      if (s.got) continue;
+      if (s.got || !started) continue;
       const sp = snackPos(s), r = sp.size * 0.5;
       if (Math.abs(sp.x - px) < P.h * 0.28 + r && sp.y > py - P.h - r * 0.6 && sp.y < py + r * 0.4) {
         s.got = true; collected++;
@@ -333,6 +359,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
 
   function step() {
     T += DT;
+    if (ent) {
+      entStep(); prevJump = keys.jump || input.jump;
+      for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.x += q.vx; q.y += q.vy; if (--q.life <= 0) particles.splice(i, 1); }
+      if (entActive()) return;
+    }
     let x = P.nx * dw, y = P.ny * dh, vx = P.vx, vy = P.vy;
     const k = P.h / 30, hw = P.h * 0.2, K = KINDS[kind_], maxV = 4.2 * k * K.speed, grav = 0.42 * k * K.grav;
 
@@ -542,8 +573,8 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       if (!g || g.id == null || !num(g.x) || !num(g.y)) continue;
       seen.add(g.id);
       let o = ghosts.get(g.id);
-      if (!o) { o = { x: g.x, y: g.y }; ghosts.set(g.id, o); }
-      Object.assign(o, { tx: g.x, ty: g.y, act: g.act || 'idle', face: g.face || 1, spin: g.spin || 0, color: g.color, name: g.name, kind: g.kind || 'ninja' });
+      if (!o) { o = { x: g.x, y: g.y, ts: {} }; ghosts.set(g.id, o); }
+      Object.assign(o, { tx: g.x, ty: g.y, act: g.act || 'idle', face: g.face || 1, spin: g.spin || 0, color: g.color, name: g.name, kind: g.kind || 'ninja', hat: g.hat || 'none', trail: g.trail || 'none' });
     }
     for (const id of [...ghosts.keys()]) if (!seen.has(id)) ghosts.delete(id);
   }
@@ -653,7 +684,8 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       g.x += (g.tx - g.x) * 0.25; g.y += (g.ty - g.y) * 0.25;
       const gy = g.y * dh;
       const gh = fitH(gy);
-      drawNinja(ctx, { x: ox + g.x * dw, y: oy + gy, h: gh, face: g.face, act: g.act, t: T, speed: g.act === 'run' ? 0.6 : 0, spin: g.spin, squash: 0, color: g.color, kind: g.kind, ghost: true, name: g.name });
+      drawTrail(ctx, g.ts, { x: ox + g.x * dw, y: oy + gy, h: gh, trail: g.trail });
+      drawNinja(ctx, { hat: g.hat, x: ox + g.x * dw, y: oy + gy, h: gh, face: g.face, act: g.act, t: T, speed: g.act === 'run' ? 0.6 : 0, spin: g.spin, squash: 0, color: g.color, kind: g.kind, ghost: true, name: g.name });
     }
 
     // shadow
@@ -697,7 +729,28 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
       }
     }
 
-    drawNinja(ctx, { x: ox + px, y: oy + py, h: P.h, face: P.face, act: P.act, t: T, speed: P.speed, spin: P.spin, squash: P.squash, color: color_, kind: kind_, bubble: P.bubble || undefined });
+    const base = { x: ox + px, y: oy + py, h: P.h, face: P.face, act: P.act, t: T, speed: P.speed, spin: P.spin, squash: P.squash, color: color_, kind: kind_, hat: hat_, bubble: P.bubble || undefined };
+    if (ent) {
+      const f = entranceFrame(kind_, ent.t, P.h);
+      const ex = base.x + f.dx * P.face, ey = base.y + f.dy;
+      drawTrail(ctx, trailState, { x: ex, y: ey, h: P.h, trail: trail_ });
+      ctx.save();
+      ctx.globalAlpha = clamp(f.alpha, 0, 1);
+      if (f.spin) { const cx = ex, cy = ey - P.h / 2; ctx.translate(cx, cy); ctx.rotate(f.spin * P.face); ctx.translate(-cx, -cy); }
+      drawNinja(ctx, { ...base, x: ex, y: ey, act: f.act, squash: f.squash, spin: 0, bubble: undefined });
+      ctx.restore();
+      if (f.fx) drawFx(ctx, f.fx, base.x, base.y, P.h, f.fxT);
+      if (ent.t < 1.2) {
+        const a = clamp(Math.min(ent.t / 0.15, (1.2 - ent.t) / 0.3), 0, 1), fs = clamp(P.h * 0.32, 13, 24);
+        ctx.save(); ctx.globalAlpha = a; ctx.font = `700 ${fs}px Fredoka, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const lx = clamp(base.x, W * 0.28, W * 0.72), ly_ = Math.max(fs, base.y - P.h * 1.35 - ent.t * 6);
+        ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.28; ctx.strokeStyle = '#1d1b2f'; ctx.strokeText(ENTRANCES[kind_].name + '!', lx, ly_);
+        ctx.fillStyle = '#ffe14d'; ctx.fillText(ENTRANCES[kind_].name + '!', lx, ly_); ctx.restore();
+      }
+    } else {
+      drawTrail(ctx, trailState, { x: base.x, y: base.y, h: P.h, trail: trail_ });
+      drawNinja(ctx, base);
+    }
   }
 
   // ---------- input ----------
@@ -733,6 +786,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   layout();
   spawn();
   placeSnacks();
+  startEntrance();
   ro.observe(canvas.parentElement || document.body);
   raf = requestAnimationFrame(frame);
 
@@ -744,14 +798,23 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     getRun() { return { collected, total: SNACKS, time_ms: Math.round(runFrames * 1000 / 60), running: started && !cleared, cleared }; },
     restart() {
       spawn(); P.vx = 0; P.vy = 0; P.spin = 0; P.squash = 0; P.bubble = ''; P.face = 1; spinT = -1; clinging = false; idle = 0; cancelAI();
-      P.h = P.ground.h; resetRun();
+      P.h = P.ground.h; resetRun(); startEntrance();
     },
     _snacks() { return snacks.map(s => { const p = snackPos(s); return { x: p.x / dw, y: p.y / dh, got: s.got }; }); },
     _warp(nx, ny) { P.nx = nx; P.ny = ny; P.ground = null; P.vx = 0; P.vy = 0; },
     getPlayer() {
-      return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_, kind: kind_ };
+      return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_, kind: kind_, hat: hat_, trail: trail_ };
     },
     setCharacter(k) { if (KINDS[k]) { kind_ = k; airLeft = KINDS[k].air; flapT = 0; spinT = -1; P.spin = 0; } },
+    setLook(l = {}) {
+      if (l.kind && KINDS[l.kind]) { kind_ = l.kind; airLeft = KINDS[kind_].air; flapT = 0; spinT = -1; P.spin = 0; }
+      if (typeof l.color === 'string') color_ = l.color;
+      if (typeof l.hat === 'string') hat_ = l.hat;
+      if (typeof l.trail === 'string') trail_ = l.trail;
+      for (const k in trailState) delete trailState[k];
+      startEntrance();
+    },
+    replayEntrance() { startEntrance(); },
     setColor(c) { if (typeof c === 'string') color_ = c; },
     setOptions(o = {}) {
       if (typeof o.showSurfaces === 'boolean') opts.showSurfaces = o.showSurfaces;
