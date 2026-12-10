@@ -19,10 +19,10 @@ const CSS = `
 .rnp-title{font-size:26px;font-weight:700;letter-spacing:.2px;transform:rotate(-1.5deg)}
 .rnp-x{width:42px;height:42px;border-radius:12px;border:3px solid #1d1b2f;background:#fff;box-shadow:0 4px 0 #1d1b2f;font:700 20px 'Fredoka',sans-serif;color:#1d1b2f;cursor:pointer}
 .rnp-x:active{transform:translateY(3px);box-shadow:0 1px 0 #1d1b2f}
-.rnp-stage{position:relative;flex:1 1 0;min-height:250px;max-height:420px;width:100%;max-width:720px;perspective:1000px;touch-action:pan-y;cursor:grab;margin-top:4px}
+.rnp-stage{position:relative;flex:1 1 0;min-height:250px;max-height:470px;width:100%;max-width:720px;perspective:1000px;touch-action:pan-y;cursor:grab;margin-top:4px}
 .rnp-stage.drag{cursor:grabbing}
 .rnp-ring{position:absolute;inset:0;transform-style:preserve-3d}
-.rnp-card{position:absolute;left:50%;top:50%;width:var(--cw);height:min(calc(100% - 14px),380px);margin-left:calc(var(--cw)/-2);transform-style:preserve-3d;will-change:transform;background:#fffdf7;border:3px solid #1d1b2f;border-radius:22px;box-shadow:0 4px 0 #1d1b2f;display:flex;flex-direction:column;padding:8px 10px 10px;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.rnp-card{position:absolute;left:50%;top:50%;width:var(--cw);height:min(calc(100% - 14px),400px);margin-left:calc(var(--cw)/-2);transform-style:preserve-3d;will-change:transform;background:#fffdf7;border:3px solid #1d1b2f;border-radius:22px;box-shadow:0 4px 0 #1d1b2f;display:flex;flex-direction:column;padding:8px 10px 10px;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .rnp-card.sel{background:#fff;box-shadow:0 4px 0 #1d1b2f,0 0 0 5px #ffd93b}
 .rnp-cv{flex:1 1 0;min-height:0;width:100%;border-radius:14px;background:radial-gradient(circle at 50% 85%,#ffe9b8,#ffd3c9 70%);border:2px solid #1d1b2f;display:block}
 .rnp-cv.pop{animation:rnpPop .45s cubic-bezier(.3,1.8,.5,1)}
@@ -146,7 +146,7 @@ export function openPicker({ current = {}, clears = 0, onChange, onClose } = {})
     cards.forEach((c, i) => {
       const d = i - pos, a = Math.abs(d);
       const rot = Math.max(-1.4, Math.min(1.4, d)) * -48;
-      c.el.style.transform = `translateX(${d * shift}px) translateZ(${-a * 150}px) rotateY(${rot}deg) scale(${1 - Math.min(a, 1.5) * 0.04})`;
+      c.el.style.transform = `translateY(-50%) translateX(${d * shift}px) translateZ(${-a * 150}px) rotateY(${rot}deg) scale(${1 - Math.min(a, 1.5) * 0.04})`;
       c.el.style.opacity = String(Math.max(0, 1 - Math.max(0, a - 1.2) * 1.5));
       c.el.style.zIndex = String(10 - Math.round(a * 3));
       c.el.style.pointerEvents = a > 2 ? 'none' : 'auto';
