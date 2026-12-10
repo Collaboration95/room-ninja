@@ -94,6 +94,17 @@ async function loadGrid() {
   }
   for (const r of rooms) grid.appendChild(makeCard(r, false));
 }
+$('playNow').onclick = async () => {
+  const btn = $('playNow'); btn.disabled = true;
+  try {
+    const rooms = await listRooms();
+    const feat = rooms.filter(r => r.featured);
+    const pool = feat.length ? feat : rooms;
+    if (!pool.length) { toast('No rooms yet, snap one!'); return; }
+    await openRoomById(pool[Math.floor(Math.random() * pool.length)].id);
+  } catch (e) { toast('Could not open a room'); }
+  finally { btn.disabled = false; }
+};
 let unwatch = null;
 function startWatch() {
   if (unwatch) return;
