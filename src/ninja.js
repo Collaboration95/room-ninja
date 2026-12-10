@@ -395,6 +395,7 @@ function paint(c, s, k, ghost) {
     ell(c, -8, -61.2, 3.6, 2.3, 'rgba(255,120,150,0.75)');
     ell(c, 18.5, -61.2, 3.6, 2.3, 'rgba(255,120,150,0.75)');
   }
+  drawHat(c, s.hat, 0, -95, 1, col, ow);
   c.restore(); // head
 
   // arms that are raised go over the head so they stay visible
@@ -683,6 +684,7 @@ function paintAnimal(c, s, k, ghost) {
         c.beginPath(); c.moveTo(a, b); c.lineTo(cc, d); c.stroke();
       }
     }
+    drawHat(c, s.hat, 0, -79, 0.9, col, ow);
     c.restore(); // head
     paw(11, -27, aF, 12, FUR);
   } else {
@@ -732,6 +734,7 @@ function paintAnimal(c, s, k, ghost) {
       ell(c, -7, -44, 3.6, 2.3, 'rgba(255,120,150,0.75)');
       ell(c, 20, -45, 2.6, 2, 'rgba(255,120,150,0.75)');
     }
+    drawHat(c, s.hat, 3, -77, 0.85, col, ow);
     c.restore();
     // near wing
     wing(-6, -38, aB, 24, 8, BIRD2);
@@ -752,6 +755,116 @@ function headTopOf(act, t) {
 }
 
 let off = null, offCtx = null, offPx = 0;
+
+export const HATS = [
+  { id: 'none', name: 'Bare', emoji: '🙂', unlock: 0 },
+  { id: 'straw', name: 'Straw', emoji: '👒', unlock: 0 },
+  { id: 'cap', name: 'Cap', emoji: '🧢', unlock: 1 },
+  { id: 'flower', name: 'Flower', emoji: '🌸', unlock: 2 },
+  { id: 'party', name: 'Party', emoji: '🥳', unlock: 3 },
+  { id: 'halo', name: 'Halo', emoji: '😇', unlock: 5 },
+  { id: 'crown', name: 'Crown', emoji: '👑', unlock: 8 },
+];
+export const TRAILS = [
+  { id: 'none', name: 'None', emoji: '🚫', unlock: 0 },
+  { id: 'sparkle', name: 'Sparkle', emoji: '✨', unlock: 1 },
+  { id: 'hearts', name: 'Hearts', emoji: '💕', unlock: 3 },
+  { id: 'fire', name: 'Fire', emoji: '🔥', unlock: 6 },
+];
+
+// Hat origin (0,0) = centre of the head top; local units, up is negative.
+function drawHat(c, hat, cx, ty, sc, col, ow) {
+  if (!hat || hat === 'none') return;
+  c.save();
+  c.translate(cx, ty); c.scale(sc, sc);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  const o = Math.max(ow, 1.6);
+  const fillStroke = (f) => { c.fillStyle = f; c.fill(); c.strokeStyle = OUT; c.lineWidth = o; c.stroke(); };
+  if (hat === 'straw') {
+    c.beginPath(); c.ellipse(0, 3, 27, 6, 0, 0, PI * 2); fillStroke('#f7d56b');
+    c.beginPath(); c.ellipse(0, 0, 14, 12, 0, PI, PI * 2); c.closePath(); fillStroke('#ffe48a');
+    c.beginPath(); c.moveTo(-13.5, -3); c.quadraticCurveTo(0, 1, 13.5, -3);
+    c.strokeStyle = '#e63946'; c.lineWidth = 3.4; c.lineCap = 'butt'; c.stroke();
+  } else if (hat === 'crown') {
+    c.beginPath(); c.moveTo(-15, 3); c.lineTo(-17, -14); c.lineTo(-8, -6); c.lineTo(0, -18); c.lineTo(8, -6); c.lineTo(17, -14); c.lineTo(15, 3); c.closePath();
+    fillStroke('#ffcf33');
+    for (const [x, y, f] of [[-9, -1, '#e63946'], [0, -1, '#3a86ff'], [9, -1, '#06d6a0']]) ell(c, x, y, 2.3, 2.3, f, OUT, 0.8);
+    ell(c, 0, -20, 2.2, 2.2, '#fff', OUT, 0.8);
+  } else if (hat === 'flower') {
+    c.translate(11, -1);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2 - PI / 2; ell(c, Math.cos(a) * 6, Math.sin(a) * 6, 5, 5, '#ff8fb8', OUT, 1); }
+    ell(c, 0, 0, 4, 4, '#ffd93b', OUT, 1);
+  } else if (hat === 'cap') {
+    c.beginPath(); c.ellipse(0, 3, 17, 14, 0, PI, PI * 2); c.closePath(); fillStroke('#3a86ff');
+    c.beginPath(); c.moveTo(4, 2); c.quadraticCurveTo(24, -4, 30, 4); c.quadraticCurveTo(18, 6, 4, 4.5); c.closePath(); fillStroke('#2563d6');
+    ell(c, 0, -12, 2.2, 2.2, '#fff', OUT, 0.8);
+  } else if (hat === 'party') {
+    c.beginPath(); c.moveTo(-13, 3); c.lineTo(2, -30); c.lineTo(15, 3); c.closePath(); fillStroke('#ff5da2');
+    c.save(); c.clip();
+    c.strokeStyle = '#ffe14d'; c.lineWidth = 4;
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-14, -4 - i * 11 + 6); c.lineTo(18, -16 - i * 11 + 6); c.stroke(); }
+    c.restore();
+    c.beginPath(); c.moveTo(-13, 3); c.lineTo(2, -30); c.lineTo(15, 3); c.closePath(); c.strokeStyle = OUT; c.lineWidth = o; c.stroke();
+    ell(c, 2, -31, 4, 4, '#ffe14d', OUT, 1);
+  } else if (hat === 'halo') {
+    c.beginPath(); c.ellipse(0, -9, 15, 5, 0, 0, PI * 2);
+    c.strokeStyle = OUT; c.lineWidth = 6; c.stroke();
+    c.strokeStyle = '#ffe66b'; c.lineWidth = 3.4; c.stroke();
+  }
+  c.restore();
+}
+
+// Trail particles. state: any persistent object (e.g. {}). Call once per frame in world space
+// with s = {x, y, h, trail, face}. Emits while moving; draws and ages its own particles.
+export function drawTrail(ctx, state, s) {
+  const kind = s.trail;
+  const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+  const dt = clamp(now - (state.last || now), 0, 0.1);
+  state.last = now;
+  const ps = state.ps || (state.ps = []);
+  const h = s.h || 100;
+  if (kind && kind !== 'none') {
+    const moved = state.px === undefined ? 0 : Math.hypot(s.x - state.px, s.y - state.py);
+    state.acc = (state.acc || 0) + moved + dt * h * 0.15;
+    const step = h * 0.18;
+    while (state.acc > step && ps.length < 60) {
+      state.acc -= step;
+      ps.push({ x: s.x + (Math.random() - 0.5) * h * 0.3, y: s.y - h * (0.1 + Math.random() * 0.5), vx: (Math.random() - 0.5) * h * 0.3, vy: -h * (kind === 'fire' ? 0.5 : 0.2) * (0.5 + Math.random()), life: 0, max: 0.5 + Math.random() * 0.4, r: h * (0.05 + Math.random() * 0.05), a: Math.random() * PI });
+    }
+  }
+  state.px = s.x; state.py = s.y;
+  const type = kind && kind !== 'none' ? kind : state.kind;
+  if (kind && kind !== 'none') state.kind = kind;
+  ctx.save();
+  for (let i = ps.length - 1; i >= 0; i--) {
+    const p = ps[i];
+    p.life += dt;
+    if (p.life >= p.max) { ps.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const u = p.life / p.max;
+    ctx.globalAlpha = 1 - u;
+    ctx.save(); ctx.translate(p.x, p.y);
+    if (type === 'sparkle') {
+      ctx.rotate(p.a + u * 3); const r = p.r * (1.3 - u * 0.5);
+      ctx.fillStyle = ['#fff4a3', '#ffd93b', '#bfe8ff'][i % 3];
+      ctx.beginPath();
+      for (let j = 0; j < 8; j++) { const rr = j % 2 ? r * 0.35 : r; const a = (j / 8) * PI * 2; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill();
+    } else if (type === 'hearts') {
+      const r = p.r * 1.3 * (1 - u * 0.3);
+      ctx.fillStyle = i % 2 ? '#ff5d8f' : '#ff9bb8';
+      ctx.beginPath(); ctx.moveTo(0, r * 0.9);
+      ctx.bezierCurveTo(-r * 1.6, -r * 0.2, -r * 0.7, -r * 1.3, 0, -r * 0.4);
+      ctx.bezierCurveTo(r * 0.7, -r * 1.3, r * 1.6, -r * 0.2, 0, r * 0.9); ctx.fill();
+    } else if (type === 'fire') {
+      const r = p.r * 1.4 * (1 - u * 0.7);
+      ctx.fillStyle = u < 0.35 ? '#ffe14d' : u < 0.65 ? '#ff8a1f' : '#e63946';
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.6); ctx.quadraticCurveTo(r * 1.1, 0, 0, r); ctx.quadraticCurveTo(-r * 1.1, 0, 0, -r * 1.6); ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 function pill(ctx, text, cx, bottom, px, bg, fg) {
   ctx.font = `700 ${px}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`;
