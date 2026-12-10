@@ -17,7 +17,7 @@ Snap a photo of any room. **A vision model finds the tables, shelves and walls**
 
 ## How to play
 
-1. **Snap a room.** Take or upload a photo. In about 10 to 15 seconds the room is scanned and playable. Or hit **Play now** and jump into a room someone else made.
+1. **Snap a room.** Take or upload a photo. In about 25 seconds the room is scanned and playable. Or hit **Play now** and jump into a room someone else made.
 2. **Pick your hero.** Ninja, Neko or Birb, each with its own entrance move.
 3. **Run, jump, climb.** Arrow keys or WASD plus Space on desktop; on-screen buttons on phones. Double-jump into a flip, hug walls to climb.
 4. **Clear the room.** Grab all 6 dumplings. The timer starts at your first move. Beat the top-5 leaderboard.
