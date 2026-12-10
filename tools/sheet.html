@@ -17,9 +17,12 @@
 <h1>Room Ninja sheet: h=140 / 60 / 20 (facing right, left, right)</h1>
 <div class="grid" id="grid"></div>
 <script type="module">
-import { drawNinja, PALETTE } from '../src/ninja.js';
+import { drawNinja, PALETTE, CHARACTERS } from '../src/ninja.js';
 
-const ACTS = ['idle', 'run', 'jump', 'fall', 'wall', 'sit', 'meditate', 'look', 'stretch', 'wave'];
+const ACTS = ['idle', 'run', 'jump', 'fly', 'fall', 'wall', 'sit', 'meditate', 'look', 'stretch', 'wave'];
+const only = new URLSearchParams(location.search).get('only');
+const KINDS = CHARACTERS.map((c) => c.kind).filter((k) => !only || k === only);
+const KIND = only || 'ninja';
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 const grid = document.getElementById('grid');
 const cells = [];
@@ -34,8 +37,8 @@ function addCell(title, draw) {
   cells.push({ cv, draw });
 }
 
-for (const act of ACTS) {
-  addCell(act, (ctx, W, H, t) => {
+for (const kind of KINDS) for (const act of ACTS) {
+  addCell(kind + ' / ' + act, (ctx, W, H, t) => {
     const base = H - 30;
     const sizes = [[140, 1, W * 0.2], [60, -1, W * 0.55], [20, 1, W * 0.82]];
     for (const [h, face, x] of sizes) {
@@ -54,7 +57,7 @@ for (const act of ACTS) {
       }
       const a = act === 'wall' ? { face: 1 } : { face };
       drawNinja(ctx, {
-        x, y, h, face: a.face, act, t: t + h * 0.01,
+        kind, x, y, h, face: a.face, act, t: t + h * 0.01,
         speed: act === 'run' ? 0.5 + 0.5 * Math.sin(t * 0.8) ** 2 : 0, spin: 0,
         squash: 0, color: PALETTE[ACTS.indexOf(act) % PALETTE.length], ghost: false,
         bubble: act === 'meditate' && h === 140 ? 'om' : (act === 'look' && h === 140 ? '?' : undefined),
@@ -64,16 +67,16 @@ for (const act of ACTS) {
 }
 
 addCell('PALETTE (idle, h=70)', (ctx, W, H, t) => {
-  PALETTE.forEach((c, i) => drawNinja(ctx, { x: W * (0.1 + i * 0.16), y: H - 40, h: 70, face: i % 2 ? -1 : 1, act: 'idle', t: t + i, speed: 0, spin: 0, squash: 0, color: c }));
+  PALETTE.forEach((c, i) => drawNinja(ctx, { kind: KIND, x: W * (0.1 + i * 0.16), y: H - 40, h: 70, face: i % 2 ? -1 : 1, act: 'idle', t: t + i, speed: 0, spin: 0, squash: 0, color: c }));
 });
 addCell('ghost + name + bubble', (ctx, W, H, t) => {
-  drawNinja(ctx, { x: W * 0.2, y: H - 30, h: 100, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0, color: PALETTE[1], ghost: true, name: 'mia', bubble: '!' });
-  drawNinja(ctx, { x: W * 0.55, y: H - 30, h: 100, face: -1, act: 'run', t, speed: 0.8, spin: 0, squash: 0, color: PALETTE[4], ghost: true, name: 'kenji' });
-  drawNinja(ctx, { x: W * 0.85, y: H - 30, h: 60, face: 1, act: 'meditate', t, speed: 0, spin: 0, squash: 0, color: PALETTE[3], name: 'zen', bubble: 'zzz' });
+  drawNinja(ctx, { kind: KIND, x: W * 0.2, y: H - 30, h: 100, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0, color: PALETTE[1], ghost: true, name: 'mia', bubble: '!' });
+  drawNinja(ctx, { kind: KIND, x: W * 0.55, y: H - 30, h: 100, face: -1, act: 'run', t, speed: 0.8, spin: 0, squash: 0, color: PALETTE[4], ghost: true, name: 'kenji' });
+  drawNinja(ctx, { kind: KIND, x: W * 0.85, y: H - 30, h: 60, face: 1, act: 'meditate', t, speed: 0, spin: 0, squash: 0, color: PALETTE[3], name: 'zen', bubble: 'zzz' });
 });
 addCell('spin (double-jump flip) + squash', (ctx, W, H, t) => {
-  drawNinja(ctx, { x: W * 0.25, y: H - 70 - 10 * Math.sin(t * 3), h: 90, face: 1, act: 'jump', t, speed: 0.3, spin: (t * 6) % (Math.PI * 2), squash: 0, color: PALETTE[0] });
-  drawNinja(ctx, { x: W * 0.7, y: H - 30, h: 90, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0.5 + 0.5 * Math.sin(t * 4), color: PALETTE[2] });
+  drawNinja(ctx, { kind: KIND, x: W * 0.25, y: H - 70 - 10 * Math.sin(t * 3), h: 90, face: 1, act: 'jump', t, speed: 0.3, spin: (t * 6) % (Math.PI * 2), squash: 0, color: PALETTE[0] });
+  drawNinja(ctx, { kind: KIND, x: W * 0.7, y: H - 30, h: 90, face: 1, act: 'idle', t, speed: 0, spin: 0, squash: 0.5 + 0.5 * Math.sin(t * 4), color: PALETTE[2] });
 });
 
 function frame(ms) {
