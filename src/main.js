@@ -100,9 +100,11 @@ async function loadGrid() {
   }
   for (const r of rooms) grid.appendChild(makeCard(r, false));
 }
+const DEFAULT_ROOM = 'ec22a3ea-54dc-490e-ad8a-69ac595c58df'; // Tiny Ninja Buffet Run
 $('playNow').onclick = async () => {
   const btn = $('playNow'); btn.disabled = true;
   try {
+    try { await openRoomById(DEFAULT_ROOM); return; } catch (e) { /* fall back to a random featured room */ }
     const rooms = await listRooms();
     const feat = rooms.filter(r => r.featured);
     const pool = feat.length ? feat : rooms;
