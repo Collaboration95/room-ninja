@@ -806,7 +806,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed, kind
     getPlayer() {
       return { x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, color: color_, kind: kind_, hat: hat_, trail: trail_ };
     },
-    setCharacter(k) { if (KINDS[k]) { kind_ = k; airLeft = KINDS[k].air; flapT = 0; spinT = -1; P.spin = 0; } },
+    setCharacter(k) { if (KINDS[k]) { kind_ = k; airLeft = KINDS[k].air; flapT = 0; spinT = -1; P.spin = 0; startEntrance(); } },
     setLook(l = {}) {
       if (l.kind && KINDS[l.kind]) { kind_ = l.kind; airLeft = KINDS[kind_].air; flapT = 0; spinT = -1; P.spin = 0; }
       if (typeof l.color === 'string') color_ = l.color;
