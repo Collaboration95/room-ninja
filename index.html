@@ -65,7 +65,7 @@
     <button class="pill icon" id="shareBtn" aria-label="Share">🔗</button>
     <button class="pill icon" id="menuBtn" aria-label="Options">⚙</button>
   </div>
-  <div class="score pill" id="score">0</div>
+  <div class="score pill" id="score">🥟 0/6 · 0.0s</div>
   <div class="menu hidden" id="menu">
     <button class="chip" id="surfBtn">Surfaces: off</button>
     <button class="chip" id="filterBtn">Filter: none</button>
@@ -83,6 +83,19 @@
   </div>
 </section>
 
+<div id="clear" class="clear hidden">
+  <div class="ccard">
+    <h2>Room cleared!</h2>
+    <div class="bigtime" id="cTime">0.0s</div>
+    <canvas id="cNinja" width="240" height="200"></canvas>
+    <div class="lb" id="cLb"></div>
+    <div class="crow">
+      <button class="btn primary" id="cAgain">Play again</button>
+      <button class="btn" id="cShare">Share this room</button>
+      <button class="btn" id="cHome">New room</button>
+    </div>
+  </div>
+</div>
 <div id="toast" class="toast"></div>
 <script type="module" src="src/main.js"></script>
 </body>

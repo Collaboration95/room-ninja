@@ -104,3 +104,24 @@ export function watchRooms(onInsert) {
     return () => { try { supabase.removeChannel(ch); } catch (e) { /* ignore */ } };
   } catch (e) { return () => {}; }
 }
+
+export async function submitScore({ room_id, name, kind, color, time_ms, points }) {
+  const { error } = await supabase.from('scores').insert({ room_id, name, kind, color, time_ms: Math.round(time_ms), points: Math.round(points || 0) });
+  if (error) throw error;
+}
+
+export async function topScores(room_id, n = 5) {
+  const { data, error } = await supabase.from('scores').select('name,kind,color,time_ms,points')
+    .eq('room_id', room_id).order('time_ms', { ascending: true }).limit(n);
+  if (error) throw error;
+  return data || [];
+}
+
+export function onScores(room_id, cb) {
+  try {
+    const ch = supabase.channel(`scores:${room_id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'scores', filter: `room_id=eq.${room_id}` }, ({ new: r }) => { if (r) cb(r); })
+      .subscribe();
+    return () => { try { supabase.removeChannel(ch); } catch (e) { /* ignore */ } };
+  } catch (e) { return () => {}; }
+}

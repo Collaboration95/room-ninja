@@ -1,4 +1,4 @@
-import { listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom, watchRooms } from './api.js';
+import { listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom, watchRooms, submitScore, topScores, onScores } from './api.js';
 
 const $ = id => document.getElementById(id);
 const FALLBACK_PALETTE = ['#e63946', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#fb5607'];
@@ -211,6 +211,7 @@ addEventListener('drop', e => {
 });
 
 // ---------- play ----------
+let unScores = null, lastMs = 0, hudRaf = 0;
 let game = null, channel = null, posTimer = null, score = 0, curRoom = null, hintDone = false;
 const opts = { showSurfaces: false, filter: 'none' };
 const FILTERS = ['none', 'comic', 'night'];
@@ -248,7 +249,8 @@ async function openRoomById(id) {
 async function startPlay(room) {
   cleanupPlay();
   curRoom = room;
-  score = 0; $('score').textContent = '0';
+  score = 0; hideClear(); setHud(0, 6, 0);
+  if (unScores) unScores(); unScores = onScores(room.id, r => { if (r.name === me.name && r.time_ms === lastMs) return; toast(`🏆 ${r.name} cleared it in ${fmt(r.time_ms)}!`); });
   $('roomTitle').textContent = room.title || 'Mystery room';
   $('count').textContent = '👥 1';
   $('menu').classList.add('hidden');
@@ -263,7 +265,7 @@ async function startPlay(room) {
   stage.appendChild(canvas);
   if (createGame) {
     try {
-      game = createGame(canvas, { image: img, kind: me.kind, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
+      game = createGame(canvas, { seed: room.id, image: img, kind: me.kind, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
       game.setOptions(opts);
       if (game.setCharacter) game.setCharacter(me.kind);
       if (game.setColor) game.setColor(me.color);
@@ -276,6 +278,8 @@ async function startPlay(room) {
     toast('Ninja is still training…');
   }
   bumpPlays(room.id);
+  cancelAnimationFrame(hudRaf); hudLoop();
+  if (new URLSearchParams(location.search).has('democlear')) setTimeout(() => onGameEvent('clear', { time_ms: 18200, points: 600 }), 1000);
   if (game) {
     channel = joinRoom(room.id, me, g => game && game.setGhosts(g), n => { $('count').textContent = `👥 ${Math.max(1, n)}`; });
     posTimer = setInterval(() => { try { channel.sendPos({ kind: me.kind, ...game.getPlayer() }); } catch (e) { /* ignore */ } }, 100);
@@ -283,7 +287,9 @@ async function startPlay(room) {
 }
 
 function cleanupPlay() {
-  clearInterval(posTimer); posTimer = null;
+  clearInterval(posTimer); posTimer = null; cancelAnimationFrame(hudRaf);
+  if (unScores) { unScores(); unScores = null; }
+  hideClear();
   if (channel) { channel.leave(); channel = null; }
   if (game) { try { game.destroy(); } catch (e) { /* ignore */ } game = null; }
   $('stage').innerHTML = '';
@@ -298,10 +304,69 @@ function onGameEvent(name, data) {
     $('toasts').appendChild(el);
     setTimeout(() => el.remove(), 1400);
     score += data.points || 0;
-    const s = $('score'); s.textContent = score;
-    s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump');
   }
+  if (name === 'snack') { const s = $('score'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); }
+  if (name === 'clear') onClear(data || {});
 }
+
+const fmt = ms => `${(ms / 1000).toFixed(1)} s`;
+function setHud(got, total, ms) { $('score').textContent = `🥟 ${got}/${total} · ${(ms / 1000).toFixed(1)}s`; }
+function hudLoop() {
+  hudRaf = requestAnimationFrame(hudLoop);
+  const r = game?.getRun?.(); if (!r || clearShown) return;
+  const total = r.total ?? 6, got = r.collected ?? r.got ?? (total - (r.left ?? total));
+  setHud(got, total, r.time_ms ?? r.ms ?? 0);
+}
+
+// ---------- clear card ----------
+let clearShown = false, clearTimer = null, cLoop = 0;
+function hideClear() { clearShown = false; clearTimeout(clearTimer); cancelAnimationFrame(cLoop); $('clear').classList.add('hidden'); }
+function onClear(d) {
+  if (clearShown) return; clearShown = true;
+  const ms = Math.round(d.time_ms || 0), pts = d.points || score;
+  clearTimer = setTimeout(() => showClear(ms, pts), 1200);
+}
+async function showClear(ms, pts) {
+  const room = curRoom; if (!room) return;
+  lastMs = ms;
+  $('clear').classList.remove('hidden');
+  $('cTime').textContent = fmt(ms);
+  const lb = $('cLb'); lb.innerHTML = '<div class="none">Saving your time…</div>';
+  const cv = $('cNinja'), ctx = cv.getContext('2d'), t0 = performance.now();
+  const draw = () => {
+    cLoop = requestAnimationFrame(draw);
+    if (!drawNinja) return;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    try { drawNinja(ctx, { kind: me.kind, speed: 0, spin: 0, squash: 0, face: 1, color: me.color, ghost: false, t: (performance.now() - t0) / 1000, x: cv.width / 2, y: cv.height * 0.95, h: cv.height * 0.85, act: 'stretch' }); } catch (e) { /* ignore */ }
+  };
+  draw();
+  let mineDone = false;
+  try { await submitScore({ room_id: room.id, name: me.name, kind: me.kind, color: me.color, time_ms: ms, points: pts }); mineDone = true; } catch (e) { console.warn(e); }
+  let rows = [];
+  try { rows = await topScores(room.id); } catch (e) { console.warn(e); }
+  if (curRoom !== room) return;
+  lb.innerHTML = '';
+  let marked = false;
+  const medals = ['🥇', '🥈', '🥉'];
+  rows.forEach((r, i) => {
+    const mine = !marked && mineDone && r.name === me.name && r.time_ms === ms;
+    if (mine) marked = true;
+    const d = document.createElement('div'); if (mine) d.className = 'me';
+    const a = document.createElement('span'); a.textContent = medals[i] || `${i + 1}.`;
+    const b = document.createElement('b'); b.textContent = r.name;
+    const c = document.createElement('span'); c.textContent = fmt(r.time_ms);
+    d.append(a, b, c); lb.appendChild(d);
+  });
+  if (!rows.length) lb.innerHTML = '<div class="none">Leaderboard is warming up…</div>';
+}
+$('cAgain').onclick = () => { hideClear(); score = 0; setHud(0, 6, 0); try { game?.restart?.(); } catch (e) { /* ignore */ } };
+$('cHome').onclick = () => goHome();
+$('cShare').onclick = async () => {
+  const url = `${location.origin}${location.pathname}?room=${curRoom.id}`;
+  const text = `I cleared ${curRoom.title || 'this room'} in ${fmt(lastMs)}. Beat me!`;
+  try { if (navigator.share) { await navigator.share({ title: 'Room Ninja', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied!'); } catch (e) { prompt('Copy this link', `${text} ${url}`); }
+};
 
 function setHint() {
   const h = $('hint');
