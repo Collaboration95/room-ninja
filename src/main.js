@@ -242,7 +242,8 @@ function dismissHint() {
   if (hintDone) return; hintDone = true;
   const h = $('hint'); h.classList.add('gone'); setTimeout(() => { if (hintDone) h.style.display = 'none'; }, 700);
 }
-addEventListener('keydown', e => { if (current === 'play') dismissHint(); });
+addEventListener('keydown', () => { if (current === 'play') dismissHint(); });
+$('play').addEventListener('pointerdown', () => dismissHint());
 
 // top bar
 $('backBtn').onclick = goHome;
