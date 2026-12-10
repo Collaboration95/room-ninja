@@ -530,6 +530,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
   ro.observe(canvas.parentElement || document.body);
   raf = requestAnimationFrame(frame);
 
+  const getP = () => ({ x: P.nx, y: P.ny, act: P.act, face: P.face, spin: P.spin, h: P.h, ground: P.ground && P.ground.label });
   return {
     input,
     setGhosts,
@@ -540,6 +541,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent } = {}) {
       if (typeof o.showSurfaces === 'boolean') opts.showSurfaces = o.showSurfaces;
       if (o.filter && o.filter !== opts.filter) { opts.filter = o.filter; buildPhoto(); }
     },
+    _step(n = 1) { for (let i = 0; i < n; i++) step(); render(); return { ...getP() }; },
     destroy() {
       alive = false;
       cancelAnimationFrame(raf);

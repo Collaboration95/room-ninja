@@ -125,7 +125,19 @@ setInterval(() => { gt += 0.1; game.setGhosts([{ id: 'g1', x: .45 + .1 * Math.si
 const q = new URLSearchParams(location.search);
 if (q.has('surfaces')) { surf = true; game.setOptions({ showSurfaces: true }); }
 if (q.get('filter')) game.setOptions({ filter: q.get('filter') });
-if (q.has('auto')) {
+if (q.has('sim')) {
+  // deterministic: frame-scripted inputs (60 fps), e.g. ?sim=70 ; script via &s=right:0-40,jump:30-34
+  const N = +q.get('sim'), I = game.input;
+  const sc = (q.get('s') || 'right:0-30,jump:20-24,jump:45-49').split(',').map(x => { const [k, r] = x.split(':'); const [a, b] = r.split('-'); return [k, +a, +b]; });
+  let st;
+  for (let f = 0; f < N; f++) {
+    I.left = I.right = I.jump = false;
+    for (const [k, a, b] of sc) if (f >= a && f <= b) I[k] = true;
+    st = game._step(1);
+  }
+  console.log('SIM ' + JSON.stringify(st));
+  document.getElementById('top').append(Object.assign(document.createElement('button'), { textContent: JSON.stringify(st) }));
+} else if (q.has('auto')) {
   const I = game.input, at = (ms, f) => setTimeout(f, ms);
   at(300, () => I.right = true);
   at(700, () => I.jump = true); at(760, () => I.jump = false);
