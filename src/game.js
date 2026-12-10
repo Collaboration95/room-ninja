@@ -762,6 +762,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed, kind
     const k = KEYMAP[e.code];
     if (!k) return;
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (document.querySelector('.rnp')) return;
     keys[k] = v; e.preventDefault();
   }
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);

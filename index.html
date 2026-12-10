@@ -30,8 +30,15 @@
       <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
     </label>
     <button class="btn play-now" id="playNow">▶ Play now</button>
-    <p class="or pick">pick your hero</p>
-    <div id="chars" class="chars"></div>
+    <div class="hero" id="hero">
+      <div class="hero-stage"><canvas id="heroCv" width="260" height="260"></canvas></div>
+      <div class="hero-info">
+        <small>Your hero</small>
+        <b id="heroName">Ninja</b>
+        <span class="move" id="heroMove"></span>
+        <button class="btn hero-btn" id="heroChange">🎭 Change</button>
+      </div>
+    </div>
     <p class="or">or jump into a room</p>
     <div id="grid" class="grid" aria-live="polite"></div>
   </div>
@@ -61,6 +68,7 @@
   <div id="stage"></div>
   <aside class="drawer" id="drawer" aria-label="Rooms">
     <div class="dhead"><b>🗺 Rooms</b><button class="pill icon sm" id="drawerClose" aria-label="Close">✕</button></div>
+    <button class="btn dsnap" id="heroDrawer">🎭 Hero</button>
     <label class="btn primary dsnap"><span>📸 Snap your own room</span><input type="file" id="drawerFile" accept="image/*" capture="environment" hidden></label>
     <h3>Your rooms</h3><div class="dlist" id="myRooms"></div>
     <h3>Explore</h3><div class="dlist" id="exploreRooms"></div>
@@ -79,7 +87,6 @@
     <button class="chip" id="surfBtn">Surfaces: off</button>
     <button class="chip" id="filterBtn">Filter: none</button>
     <div class="chars-menu" id="menuChars"></div>
-    <div class="swatches" id="swatches"></div>
   </div>
   <div id="hint" class="hint"></div>
   <div id="keys" class="keys"><div><kbd>←</kbd><kbd>→</kbd> run</div><div><kbd>Space</kbd> jump</div><div><kbd>Space</kbd> again = flip</div><div><kbd>🧗</kbd> hug walls = climb</div></div>

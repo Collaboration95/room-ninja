@@ -4,7 +4,10 @@ const $ = id => document.getElementById(id);
 const FALLBACK_PALETTE = ['#e63946', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#fb5607'];
 let drawNinja = null, PALETTE = FALLBACK_PALETTE, createGame = null;
 let CHARS = [{ kind: 'ninja', name: 'Ninja', blurb: 'climbs walls' }, { kind: 'cat', name: 'Neko', blurb: 'triple jump' }, { kind: 'bird', name: 'Birb', blurb: 'flap to fly' }];
-const ninjaReady = import('./ninja.js').then(m => { drawNinja = m.drawNinja; if (m.PALETTE) PALETTE = m.PALETTE; if (Array.isArray(m.CHARACTERS) && m.CHARACTERS.length) CHARS = m.CHARACTERS; buildSwatches(); buildChars(); }).catch(e => console.warn('ninja.js missing', e));
+let HATS = [], TRAILS = [], ENTR = {}, openPicker = null;
+import('./entrance.js').then(m => { ENTR = m.ENTRANCES; updateHero(); }).catch(() => {});
+import('./picker.js').then(m => { openPicker = m.openPicker; if (new URLSearchParams(location.search).has('picker')) setTimeout(() => showPicker(), 300); }).catch(e => console.warn('picker.js missing', e));
+const ninjaReady = import('./ninja.js').then(m => { HATS = m.HATS || []; TRAILS = m.TRAILS || []; drawNinja = m.drawNinja; if (m.PALETTE) PALETTE = m.PALETTE; if (Array.isArray(m.CHARACTERS) && m.CHARACTERS.length) CHARS = m.CHARACTERS; buildSwatches(); buildChars(); }).catch(e => console.warn('ninja.js missing', e));
 const gameReady = import('./game.js').then(m => { createGame = m.createGame; }).catch(e => console.warn('game.js missing', e));
 
 const isTouch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
@@ -25,7 +28,10 @@ const me = {
   name: store.get('rn-name') || randName(),
   color: store.get('rn-color') || FALLBACK_PALETTE[0],
   kind: store.get('rn-kind') || 'ninja',
+  hat: store.get('rn-hat') || 'none',
+  trail: store.get('rn-trail') || 'none',
 };
+let clears = parseInt(store.get('rn_clears', '0'), 10) || 0;
 store.set('rn-name', me.name);
 
 // ---------- screens ----------
@@ -120,35 +126,35 @@ function startWatch() {
   });
 }
 
-// ---------- character picker ----------
+// ---------- hero / picker ----------
 function kindOf(k) { return CHARS.find(c => c.kind === k) || CHARS[0]; }
-function setKind(k) {
-  me.kind = k; store.set('rn-kind', k);
-  if (game && game.setCharacter) { try { game.setCharacter(k); } catch (e) { /* ignore */ } }
-  for (const el of document.querySelectorAll('[data-kind]')) el.classList.toggle('on', el.dataset.kind === k);
+function updateHero() {
+  const n = $('heroName'); if (!n) return;
+  n.textContent = kindOf(me.kind).name;
+  const e = ENTR[me.kind]; $('heroMove').textContent = e ? `⭐ ${e.name}` : '';
+}
+function applyLook(sel) {
+  Object.assign(me, { kind: sel.kind, color: sel.color, hat: sel.hat, trail: sel.trail });
+  store.set('rn-kind', me.kind); store.set('rn-color', me.color); store.set('rn-hat', me.hat); store.set('rn-trail', me.trail);
+  updateHero();
+  if (game) { try { game.setLook ? game.setLook(me) : (game.setCharacter?.(me.kind), game.setColor?.(me.color)); } catch (e) { /* ignore */ } }
+}
+let picker = null;
+function showPicker() {
+  if (picker || !openPicker) return;
+  closeDrawer(); $('menu').classList.add('hidden');
+  picker = openPicker({ current: { ...me }, clears, onChange: applyLook, onClose: () => { picker = null; } });
 }
 function buildChars() {
-  const home = $('chars'), menu = $('menuChars');
-  home.innerHTML = ''; menu.innerHTML = '';
-  for (const c of CHARS) {
-    const b = document.createElement('button');
-    b.className = 'char' + (c.kind === me.kind ? ' on' : ''); b.dataset.kind = c.kind;
-    const cv = document.createElement('canvas'); cv.width = 120; cv.height = 120;
-    const nm = document.createElement('b'); nm.textContent = c.name;
-    const bl = document.createElement('i'); bl.textContent = c.blurb;
-    b.append(cv, nm, bl);
-    b.onclick = () => setKind(c.kind);
-    home.appendChild(b);
-    loopNinja(cv, (t, cc) => ({ kind: c.kind, x: cc.width * 0.5, y: cc.height * 0.97, h: cc.height * 0.8, act: 'sit', face: 1 }));
-    const m = document.createElement('button');
-    m.className = 'chip' + (c.kind === me.kind ? ' on' : ''); m.dataset.kind = c.kind; m.textContent = c.name;
-    m.onclick = () => setKind(c.kind);
-    menu.appendChild(m);
-  }
+  const m = $('menuChars'); m.innerHTML = '';
+  const b = document.createElement('button'); b.className = 'chip'; b.textContent = '🎭 Hero'; b.onclick = showPicker; m.appendChild(b);
+  updateHero();
 }
+$('heroChange').onclick = showPicker;
+loopNinja($('heroCv'), (t, c) => ({ kind: me.kind, hat: me.hat, x: c.width * 0.5, y: c.height * 0.96, h: c.height * 0.8, act: Math.sin(t * 0.5) > 0.6 ? 'look' : 'idle', face: 1 }));
 
 function goHome() {
-  cleanupPlay();
+  cleanupPlay(); if (picker) { try { picker.close(); } catch (e) { /* ignore */ } picker = null; }
   try { history.replaceState(null, '', location.pathname); } catch (e) { /* ignore */ }
   show('home');
   loadGrid();
@@ -283,10 +289,8 @@ async function startPlay(room) {
   stage.appendChild(canvas);
   if (createGame) {
     try {
-      game = createGame(canvas, { seed: room.id, image: img, kind: me.kind, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
+      game = createGame(canvas, { seed: room.id, image: img, kind: me.kind, hat: me.hat, trail: me.trail, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
       game.setOptions(opts);
-      if (game.setCharacter) game.setCharacter(me.kind);
-      if (game.setColor) game.setColor(me.color);
     } catch (e) { console.warn(e); game = null; }
   }
   if (!game) { // fail soft: just show the photo
@@ -325,7 +329,12 @@ function onGameEvent(name, data) {
     score += data.points || 0;
   }
   if (name === 'snack') { const s = $('score'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); }
-  if (name === 'clear') onClear(data || {});
+  if (name === 'clear') {
+    const old = clears; clears++; store.set('rn_clears', String(clears));
+    const nu = [...HATS, ...TRAILS].filter(it => it.unlock > old && it.unlock <= clears);
+    nu.forEach((it, i) => setTimeout(() => toast(`🎁 Unlocked: ${it.emoji} ${it.name}!`), 600 + i * 1900));
+    onClear(data || {});
+  }
 }
 
 const fmt = ms => `${(ms / 1000).toFixed(1)} s`;
@@ -356,7 +365,7 @@ async function showClear(ms, pts) {
     cLoop = requestAnimationFrame(draw);
     if (!drawNinja) return;
     ctx.clearRect(0, 0, cv.width, cv.height);
-    try { drawNinja(ctx, { kind: me.kind, speed: 0, spin: 0, squash: 0, face: 1, color: me.color, ghost: false, t: (performance.now() - t0) / 1000, x: cv.width / 2, y: cv.height * 0.95, h: cv.height * 0.85, act: 'stretch' }); } catch (e) { /* ignore */ }
+    try { drawNinja(ctx, { kind: me.kind, hat: me.hat, speed: 0, spin: 0, squash: 0, face: 1, color: me.color, ghost: false, t: (performance.now() - t0) / 1000, x: cv.width / 2, y: cv.height * 0.95, h: cv.height * 0.85, act: 'stretch' }); } catch (e) { /* ignore */ }
   };
   draw();
   let mineDone = false;
@@ -415,7 +424,7 @@ $('menuBtn').onclick = () => $('menu').classList.toggle('hidden');
 $('surfBtn').onclick = () => { opts.showSurfaces = !opts.showSurfaces; $('surfBtn').textContent = `Surfaces: ${opts.showSurfaces ? 'on' : 'off'}`; game && game.setOptions(opts); };
 $('filterBtn').onclick = () => { opts.filter = FILTERS[(FILTERS.indexOf(opts.filter) + 1) % FILTERS.length]; $('filterBtn').textContent = `Filter: ${opts.filter}`; game && game.setOptions(opts); };
 function buildSwatches() {
-  const box = $('swatches'); box.innerHTML = '';
+  const box = $('swatches'); if (!box) return; box.innerHTML = '';
   if (!PALETTE.includes(me.color)) me.color = PALETTE[0];
   for (const c of PALETTE) {
     const b = document.createElement('button');
@@ -488,6 +497,7 @@ async function refreshDrawer() { renderDrawer(); try { dRooms = await listRooms(
 function openDrawer() { $('play').classList.add('drawer-open'); refreshDrawer(); }
 function closeDrawer(force) { $('play').classList.remove('drawer-open'); }
 function toggleDrawer() { $('play').classList.contains('drawer-open') ? closeDrawer() : openDrawer(); }
+$('heroDrawer').onclick = showPicker;
 $('roomsBtn').onclick = toggleDrawer; $('drawerClose').onclick = () => closeDrawer();
 let switching = false;
 async function switchRoom(r) {
