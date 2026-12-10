@@ -146,3 +146,7 @@ button.pill:active{transform:translate(3px,3px);box-shadow:none}
 .lb .none{justify-content:center;opacity:.7}
 .crow{display:flex;flex-direction:column;gap:8px}
 .crow .btn{font-size:17px;padding:9px 14px}
+
+#count.hot{animation:bounce 1.6s ease-in-out infinite;background:#fff3b0;box-shadow:3px 3px 0 var(--ink),0 0 14px 4px rgba(255,190,11,.85)}
+@keyframes bounce{0%,100%{transform:translateY(0)}20%{transform:translateY(-5px) scale(1.06)}40%{transform:translateY(0)}}
+.toast{z-index:99}

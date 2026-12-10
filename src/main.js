@@ -267,7 +267,7 @@ async function startPlay(room) {
   score = 0; hideClear(); setHud(0, 6, 0);
   if (unScores) unScores(); unScores = onScores(room.id, r => { if (r.name === me.name && r.time_ms === lastMs) return; toast(`🏆 ${r.name} cleared it in ${fmt(r.time_ms)}!`); });
   $('roomTitle').textContent = room.title || 'Mystery room';
-  $('count').textContent = '👥 1';
+  $('count').textContent = '👥 1'; $('count').classList.remove('hot');
   $('menu').classList.add('hidden');
   try { history.replaceState(null, '', `?room=${room.id}`); } catch (e) { /* ignore */ }
   const img = await loadImage(room.image_url);
@@ -296,7 +296,8 @@ async function startPlay(room) {
   cancelAnimationFrame(hudRaf); hudLoop();
   if (DEMO) setTimeout(() => onGameEvent('clear', { time_ms: 18200, points: 600 }), 1000);
   if (game) {
-    channel = joinRoom(room.id, me, g => game && game.setGhosts(g), n => { $('count').textContent = `👥 ${Math.max(1, n)}`; });
+    channel = joinRoom(room.id, me, g => game && game.setGhosts(g), n => { const c = $('count'); c.textContent = `👥 ${Math.max(1, n)}`; c.classList.toggle('hot', n >= 2); },
+      p => toast(`🥷 ${p.name || 'Someone'} joined!`));
     posTimer = setInterval(() => { try { channel.sendPos({ kind: me.kind, ...game.getPlayer() }); } catch (e) { /* ignore */ } }, 100);
   }
 }
@@ -401,9 +402,9 @@ $('backBtn').onclick = goHome;
 $('shareBtn').onclick = async () => {
   const url = `${location.origin}${location.pathname}?room=${curRoom.id}`;
   try {
-    if (navigator.share) { await navigator.share({ title: 'Room Ninja', text: 'A tiny ninja lives in this room!', url }); return; }
+    if (navigator.share) { await navigator.share({ title: 'Room Ninja', text: 'Come play in my room! 🥷', url }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('Link copied!'); }
+  try { await navigator.clipboard.writeText(url); toast('Link copied, send it to a friend!'); }
   catch (e) { prompt('Copy this link', url); }
 };
 $('menuBtn').onclick = () => $('menu').classList.toggle('hidden');

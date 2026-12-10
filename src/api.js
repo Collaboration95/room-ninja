@@ -62,7 +62,7 @@ export async function uploadAndScan(file, onStage = () => {}) {
   return data.room;
 }
 
-export function joinRoom(id, me, onGhosts, onCount) {
+export function joinRoom(id, me, onGhosts, onCount, onJoin) {
   const ghosts = new Map();
   const channel = supabase.channel(`room:${id}`, {
     config: { broadcast: { self: false }, presence: { key: me.id } },
@@ -73,7 +73,13 @@ export function joinRoom(id, me, onGhosts, onCount) {
     ghosts.set(payload.id, { p: payload, t: performance.now() });
     emit();
   });
+  let synced = false;
+  channel.on('presence', { event: 'join' }, ({ key, newPresences }) => {
+    if (!synced || key === me.id) return;
+    try { for (const p of newPresences || []) if (p.id !== me.id) onJoin && onJoin(p); } catch (e) { /* ignore */ }
+  });
   channel.on('presence', { event: 'sync' }, () => {
+    setTimeout(() => { synced = true; }, 0);
     try { onCount && onCount(Object.keys(channel.presenceState()).length); } catch (e) { /* ignore */ }
   });
   let subscribed = false;
