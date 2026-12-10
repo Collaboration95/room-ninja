@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Picker test</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:#fff6e9;font-family:Fredoka,system-ui,sans-serif}#log{padding:20px;font-size:14px;white-space:pre-wrap}button{font:inherit;padding:8px 14px}</style>
+</head>
+<body>
+<div id="log"><button id="re">Open picker</button><pre id="out">(nothing picked yet)</pre></div>
+<script type="module">
+import { openPicker } from '../src/picker.js';
+const out = document.getElementById('out');
+let cur = { kind: 'ninja', color: '#e63946', hat: 'straw', trail: 'none' };
+const open = () => openPicker({ current: cur, clears: 2, onChange: (s) => { cur = s; out.textContent = JSON.stringify(s, null, 1); }, onClose: () => {} });
+document.getElementById('re').onclick = open;
+open();
+</script>
+</body>
+</html>
