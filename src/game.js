@@ -60,12 +60,12 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   let bgCanvas = null, photoCanvas = null;
 
   function fitH(y) {
-    return clamp(fit.a * y + fit.b, 10, 90);
+    return clamp(fit.a * y + fit.b, 14, 130);
   }
 
   function computeFit() {
-    const pts = userPlats.filter(p => p.fh != null).map(p => [(p.y1 + p.y2) / 2, clamp(p.fh * dh * 0.6, 10, 90)]);
-    if (!pts.length) { fit = { a: 0, b: clamp(0.2 * dh * 0.6, 10, 90) }; return; }
+    const pts = userPlats.filter(p => p.fh != null).map(p => [(p.y1 + p.y2) / 2, clamp(p.fh * dh * 0.85, 14, 130)]);
+    if (!pts.length) { fit = { a: 0, b: clamp(0.2 * dh * 0.85, 14, 130) }; return; }
     const n = pts.length;
     const my = pts.reduce((s, p) => s + p[0], 0) / n;
     const mh = pts.reduce((s, p) => s + p[1], 0) / n;
@@ -81,7 +81,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     for (const w of walls) { w.x1 = w.nx1 * dw; w.y1 = w.ny1 * dh; w.x2 = w.nx2 * dw; w.y2 = w.ny2 * dh; }
     computeFit();
     for (const p of plats) {
-      p.h = p.fh != null ? clamp(p.fh * dh * 0.6, 10, 90) : fitH((p.y1 + p.y2) / 2);
+      p.h = p.fh != null ? clamp(p.fh * dh * 0.85, 14, 130) : fitH((p.y1 + p.y2) / 2);
     }
   }
 
