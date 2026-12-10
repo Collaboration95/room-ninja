@@ -54,7 +54,7 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
 
   // ---------- layout ----------
   let W = 300, H = 200, dpr = 1, dw = 300, dh = 200, ox = 0, oy = 0;
-  let cover = false, camX = 0;
+  let cover = false, full = false, desk = false, camX = 0, camY = 0;
   const PAD_BOTTOM = 110; // touch controls area in portrait cover mode
   let fit = { a: 0, b: 30 }; // h = a*y + b
   let bgCanvas = null, photoCanvas = null;
@@ -88,6 +88,15 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
   function buildCaches() {
     const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
     // letterbox background: blurred, darkened copy (cover fit)
+    if (desk && !full && !cover) {
+      bgCanvas = document.createElement('canvas');
+      bgCanvas.width = Math.max(1, Math.round(W * dpr)); bgCanvas.height = Math.max(1, Math.round(H * dpr));
+      const g = bgCanvas.getContext('2d'); g.scale(dpr, dpr);
+      const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
+      gr.addColorStop(0, '#fff6e9'); gr.addColorStop(0.55, '#f3dcc0'); gr.addColorStop(1, '#2b2742');
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      buildPhoto(); return;
+    }
     bgCanvas = document.createElement('canvas');
     bgCanvas.width = Math.max(1, Math.round(W * dpr));
     bgCanvas.height = Math.max(1, Math.round(H * dpr));
@@ -266,12 +275,20 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     const iw = image.naturalWidth || image.width || 1, ih = image.naturalHeight || image.height || 1;
     cover = (iw / ih) > (W / H) * 1.05 && H > W;
-    if (cover) {
+    desk = !!(window.matchMedia && matchMedia('(pointer: fine)').matches) && W >= 800;
+    full = desk && !cover && Math.abs((iw / ih) / (W / H) - 1) <= 0.25;
+    if (full) {
+      const sc = Math.max(W / iw, H / ih);
+      dw = iw * sc; dh = ih * sc;
+      camX = clamp(P.nx * dw - W / 2, 0, Math.max(0, dw - W)); camY = clamp(P.ny * dh - H * 0.6, 0, Math.max(0, dh - H));
+      ox = -camX; oy = -camY;
+    } else if (cover) {
       const sc = (H - PAD_BOTTOM) / ih;
       dw = iw * sc; dh = ih * sc; oy = 0; camX = clamp(P.nx * dw - W / 2, 0, Math.max(0, dw - W)); ox = -camX;
     } else {
       const sc = Math.min(W / iw, H / ih);
-      dw = iw * sc; dh = ih * sc; ox = (W - dw) / 2; oy = (H - dh) / 2;
+      const m = desk ? 0.94 : 1;
+      dw = iw * sc * m; dh = ih * sc * m; ox = (W - dw) / 2; oy = (H - dh) / 2;
     }
     applyLayout();
     P.h = P.ground ? P.ground.h : fitH(P.ny * dh);
@@ -507,7 +524,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
 
     P.nx = x / dw; P.ny = y / dh; P.vx = vx; P.vy = vy;
     snackStep();
-    if (cover) {
+    if (full) {
+      const tx = clamp(x + P.face * P.h * 1.1 - W / 2, 0, Math.max(0, dw - W));
+      const ty = clamp(y - H * 0.6, 0, Math.max(0, dh - H));
+      camX += (tx - camX) * 0.1; camY += (ty - camY) * 0.1; ox = -camX; oy = -camY;
+    } else if (cover) {
       const tgt = clamp(x + P.face * P.h * 1.1 - W / 2, 0, Math.max(0, dw - W));
       camX += (tgt - camX) * 0.1; ox = -camX;
     }
@@ -618,7 +639,11 @@ export function createGame(canvas, { image, surfaces, color, onEvent, seed } = {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0, W, H);
-    if (photoCanvas) ctx.drawImage(photoCanvas, ox, oy, dw, dh);
+    if (photoCanvas) {
+      if (desk && !full && !cover) { ctx.save(); ctx.shadowColor = '#1d1b2f'; ctx.shadowOffsetX = ctx.shadowOffsetY = 8; ctx.fillStyle = '#1d1b2f'; ctx.fillRect(ox - 4, oy - 4, dw + 8, dh + 8); ctx.restore(); }
+      ctx.drawImage(photoCanvas, ox, oy, dw, dh);
+      if (desk && !full && !cover) { ctx.lineWidth = 4; ctx.strokeStyle = '#1d1b2f'; ctx.strokeRect(ox - 2, oy - 2, dw + 4, dh + 4); }
+    }
     if (opts.showSurfaces) drawSurfaces();
 
     const px = P.nx * dw, py = P.ny * dh;
