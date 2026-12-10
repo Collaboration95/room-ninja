@@ -1,5 +1,5 @@
 // Room Ninja: tiny WebAudio synth. No audio files. Soft, bubbly, kawaii.
-const MASTER = 0.25;
+const MASTER = 0.25; // keep low: soft and kawaii
 let ctx = null, master = null, noiseBuf = null;
 let muted = false;
 try { muted = localStorage.getItem('rn_muted') === '1'; } catch (e) {}
