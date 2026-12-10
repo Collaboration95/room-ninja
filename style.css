@@ -15,7 +15,7 @@ body{overscroll-behavior:none}
 /* logo */
 .logo-wrap{position:relative;margin-top:36px;display:flex;flex-direction:column;align-items:center}
 #logoNinja{width:130px;height:130px;margin-bottom:-38px;position:relative;z-index:2;pointer-events:none}
-.logo{margin:0;font-size:clamp(52px,17vw,88px);line-height:1;font-weight:700;letter-spacing:-1px;position:relative;z-index:1;
+.logo{margin:0;font-size:clamp(44px,15vw,88px);line-height:1;font-weight:700;letter-spacing:-1px;position:relative;z-index:1;
   display:flex;gap:.2em;flex-wrap:wrap;justify-content:center;
   color:var(--cream);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:5px 5px 0 var(--ink)}
 .logo span{background:linear-gradient(var(--cream),var(--cream));-webkit-background-clip:text;background-clip:text}
