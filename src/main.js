@@ -1,12 +1,13 @@
-import { listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom } from './api.js';
+import { listRooms, getRoom, uploadAndScan, bumpPlays, joinRoom, watchRooms } from './api.js';
 
 const $ = id => document.getElementById(id);
 const FALLBACK_PALETTE = ['#e63946', '#3a86ff', '#ffbe0b', '#8338ec', '#06d6a0', '#fb5607'];
 let drawNinja = null, PALETTE = FALLBACK_PALETTE, createGame = null;
-const ninjaReady = import('./ninja.js').then(m => { drawNinja = m.drawNinja; if (m.PALETTE) PALETTE = m.PALETTE; buildSwatches(); }).catch(e => console.warn('ninja.js missing', e));
+let CHARS = [{ kind: 'ninja', name: 'Ninja', blurb: 'climbs walls' }, { kind: 'cat', name: 'Neko', blurb: 'triple jump' }, { kind: 'bird', name: 'Birb', blurb: 'flap to fly' }];
+const ninjaReady = import('./ninja.js').then(m => { drawNinja = m.drawNinja; if (m.PALETTE) PALETTE = m.PALETTE; if (Array.isArray(m.CHARACTERS) && m.CHARACTERS.length) CHARS = m.CHARACTERS; buildSwatches(); buildChars(); }).catch(e => console.warn('ninja.js missing', e));
 const gameReady = import('./game.js').then(m => { createGame = m.createGame; }).catch(e => console.warn('game.js missing', e));
 
-const isTouch = matchMedia('(pointer: coarse)').matches;
+const isTouch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
@@ -23,6 +24,7 @@ const me = {
   id: (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()),
   name: store.get('rn-name') || randName(),
   color: store.get('rn-color') || FALLBACK_PALETTE[0],
+  kind: store.get('rn-kind') || 'ninja',
 };
 store.set('rn-name', me.name);
 
@@ -44,6 +46,7 @@ function loopNinja(canvas, getState) {
   const ctx = canvas.getContext('2d');
   const t0 = performance.now();
   function frame() {
+    if (!canvas.isConnected) return;
     requestAnimationFrame(frame);
     if (!drawNinja || canvas.offsetParent === null) return;
     const t = (performance.now() - t0) / 1000;
@@ -56,6 +59,25 @@ loopNinja($('logoNinja'), (t, c) => ({ x: c.width * 0.5, y: c.height * 0.92, h: 
 loopNinja($('scanNinja'), (t, c) => ({ x: c.width * 0.55, y: c.height * 1.0, h: c.height * 0.9, act: 'look', face: Math.sin(t * 0.8) > 0 ? -1 : 1 }));
 
 // ---------- home ----------
+function makeCard(r, isNew) {
+  const b = document.createElement('button');
+  b.className = 'card' + (isNew ? ' fresh' : '');
+  b.dataset.id = r.id;
+  const th = document.createElement('div'); th.className = 'th';
+  const im = new Image();
+  im.alt = ''; im.decoding = 'async'; im.loading = 'eager';
+  im.onload = () => im.classList.add('in');
+  im.src = r.image_url;
+  th.appendChild(im);
+  if (r.featured) { const s = document.createElement('span'); s.className = 'star'; s.textContent = '⭐ pick'; th.appendChild(s); }
+  if (isNew) { const s = document.createElement('span'); s.className = 'newtag'; s.textContent = 'new!'; th.appendChild(s); setTimeout(() => s.remove(), 6000); }
+  const meta = document.createElement('div'); meta.className = 'meta';
+  const n = document.createElement('b'); n.textContent = r.title || 'Mystery room';
+  const p = document.createElement('i'); p.textContent = `▶ ${r.plays || 0}`;
+  meta.append(n, p); b.append(th, meta);
+  b.onclick = () => openRoomById(r.id);
+  return b;
+}
 async function loadGrid() {
   const grid = $('grid');
   grid.innerHTML = '<div class="skel"></div><div class="skel"></div>';
@@ -66,18 +88,46 @@ async function loadGrid() {
     grid.innerHTML = '<div class="empty">No rooms yet. 🥷<br>Be the first to snap one and the ninja will move right in!</div>';
     return;
   }
-  for (const r of rooms) {
+  for (const r of rooms) grid.appendChild(makeCard(r, false));
+}
+let unwatch = null;
+function startWatch() {
+  if (unwatch) return;
+  unwatch = watchRooms(r => {
+    const grid = $('grid');
+    if (grid.querySelector(`[data-id="${r.id}"]`)) return;
+    const empty = grid.querySelector('.empty, .skel'); if (empty && !grid.querySelector('.card')) grid.innerHTML = '';
+    const card = makeCard(r, true);
+    const firstPlain = [...grid.children].find(c => !c.querySelector('.star'));
+    grid.insertBefore(card, firstPlain || null);
+    if (current === 'home') toast('A new room just landed! 🥷');
+  });
+}
+
+// ---------- character picker ----------
+function kindOf(k) { return CHARS.find(c => c.kind === k) || CHARS[0]; }
+function setKind(k) {
+  me.kind = k; store.set('rn-kind', k);
+  if (game && game.setCharacter) { try { game.setCharacter(k); } catch (e) { /* ignore */ } }
+  for (const el of document.querySelectorAll('[data-kind]')) el.classList.toggle('on', el.dataset.kind === k);
+}
+function buildChars() {
+  const home = $('chars'), menu = $('menuChars');
+  home.innerHTML = ''; menu.innerHTML = '';
+  for (const c of CHARS) {
     const b = document.createElement('button');
-    b.className = 'card';
-    const th = document.createElement('div'); th.className = 'th';
-    th.style.backgroundImage = `url("${r.image_url}")`;
-    if (r.featured) { const s = document.createElement('span'); s.className = 'star'; s.textContent = '⭐ pick'; th.appendChild(s); }
-    const meta = document.createElement('div'); meta.className = 'meta';
-    const n = document.createElement('b'); n.textContent = r.title || 'Mystery room';
-    const p = document.createElement('i'); p.textContent = `▶ ${r.plays || 0}`;
-    meta.append(n, p); b.append(th, meta);
-    b.onclick = () => openRoomById(r.id);
-    grid.appendChild(b);
+    b.className = 'char' + (c.kind === me.kind ? ' on' : ''); b.dataset.kind = c.kind;
+    const cv = document.createElement('canvas'); cv.width = 120; cv.height = 120;
+    const nm = document.createElement('b'); nm.textContent = c.name;
+    const bl = document.createElement('i'); bl.textContent = c.blurb;
+    b.append(cv, nm, bl);
+    b.onclick = () => setKind(c.kind);
+    home.appendChild(b);
+    loopNinja(cv, (t, cc) => ({ kind: c.kind, x: cc.width * 0.5, y: cc.height * 0.97, h: cc.height * 0.8, act: 'sit', face: 1 }));
+    const m = document.createElement('button');
+    m.className = 'chip' + (c.kind === me.kind ? ' on' : ''); m.dataset.kind = c.kind; m.textContent = c.name;
+    m.onclick = () => setKind(c.kind);
+    menu.appendChild(m);
   }
 }
 
@@ -90,7 +140,24 @@ function goHome() {
 
 // ---------- upload / scan ----------
 let lastFile = null, scanUrl = null, scanTimer = null, scanToken = 0;
-const LINES = ['Measuring the tables…', 'Checking chairs for wobble…', 'Finding secret ledges…', 'Stretching hamstrings…', 'Sniffing out sofas…', 'Counting climbable walls…'];
+const LINES = ['Measuring the tables…', 'Checking chairs for wobble…', 'Finding secret ledges…', 'Stretching hamstrings…', 'Sniffing out sofas…', 'Counting climbable walls…',
+  'Asking the lamp if it is sturdy…', 'Looking for dust bunnies…', 'Teaching the ninja about shelves…', 'Testing the vibes of the rug…', 'Bribing the cat to stay off the couch…',
+  'Polishing the ninja headband…', 'Calculating maximum bounce…', 'Hiding a snack on the top shelf…', 'Almost there, tying the last shoelace…', 'Still scanning, big rooms take a sec…'];
+const SCAN_TIMEOUT = 90000;
+function startScanTicker() {
+  const st = $('scanStatus'); st.classList.remove('hidden');
+  const t0 = Date.now(); let i = -1, last = 0;
+  clearInterval(scanTimer);
+  const tick = () => {
+    const el = (Date.now() - t0) / 1000;
+    const idx = Math.min(LINES.length - 1, Math.floor(el / 1.9));
+    if (idx !== i) { i = idx; last = el; st.firstChild && (st.firstChild.textContent = LINES[i]); st.style.animation = 'none'; void st.offsetWidth; st.style.animation = ''; }
+    $('scanSecs').textContent = `${Math.floor(el)}s`;
+    $('scanBar').style.width = `${Math.min(96, (1 - Math.exp(-el / 18)) * 100)}%`;
+  };
+  st.firstChild.textContent = LINES[0]; tick();
+  scanTimer = setInterval(tick, 250);
+}
 async function handleFile(file) {
   if (!file || !file.type.startsWith('image/')) { toast('Pick a photo please 📸'); return; }
   lastFile = file;
@@ -99,24 +166,26 @@ async function handleFile(file) {
   scanUrl = URL.createObjectURL(file);
   $('scanImg').src = scanUrl;
   $('scanErr').classList.add('hidden');
-  const st = $('scanStatus'); st.classList.remove('hidden');
-  let i = 0; st.textContent = LINES[0];
-  clearInterval(scanTimer);
-  scanTimer = setInterval(() => { i = (i + 1) % LINES.length; st.textContent = LINES[i]; st.style.animation = 'none'; void st.offsetWidth; st.style.animation = ''; }, 1800);
+  document.querySelector('.bar').classList.remove('hidden');
+  startScanTicker();
   show('scan');
-  try {
-    const room = await uploadAndScan(file, () => {});
-    if (token !== scanToken) return;
-    clearInterval(scanTimer);
-    await startPlay(room);
-  } catch (e) {
+  const fail = e => {
     console.warn(e);
     if (token !== scanToken) return;
     clearInterval(scanTimer);
-    st.classList.add('hidden');
+    $('scanStatus').classList.add('hidden');
     $('scanErrMsg').textContent = 'Oh no, the ninja got lost in that room. Try again?';
-    $('scanErr').classList.remove('hidden');
-  }
+    $('scanErr').classList.remove('hidden'); document.querySelector('.bar').classList.add('hidden');
+  };
+  try {
+    const room = await Promise.race([
+      uploadAndScan(file, () => {}),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('scan timeout')), SCAN_TIMEOUT)),
+    ]);
+    if (token !== scanToken) return;
+    clearInterval(scanTimer);
+    try { await startPlay(room); } catch (e) { fail(e); }
+  } catch (e) { fail(e); }
 }
 $('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
 $('retryBtn').onclick = () => { if (lastFile) handleFile(lastFile); else goHome(); };
@@ -165,7 +234,7 @@ async function openRoomById(id) {
     $('scanImg').removeAttribute('src');
     $('scanErr').classList.add('hidden');
     $('scanStatus').classList.remove('hidden');
-    $('scanStatus').textContent = 'Waking the ninja…';
+    clearInterval(scanTimer); $('scanStatus').firstChild.textContent = 'Waking the ninja…'; $('scanSecs').textContent = ''; $('scanBar').style.width = '30%';
     const room = await getRoom(id);
     $('scanImg').src = room.image_url;
     await startPlay(room);
@@ -194,8 +263,10 @@ async function startPlay(room) {
   stage.appendChild(canvas);
   if (createGame) {
     try {
-      game = createGame(canvas, { image: img, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
+      game = createGame(canvas, { image: img, kind: me.kind, surfaces: room.surfaces?.surfaces || room.surfaces || [], color: me.color, onEvent: onGameEvent });
       game.setOptions(opts);
+      if (game.setCharacter) game.setCharacter(me.kind);
+      if (game.setColor) game.setColor(me.color);
     } catch (e) { console.warn(e); game = null; }
   }
   if (!game) { // fail soft: just show the photo
@@ -207,7 +278,7 @@ async function startPlay(room) {
   bumpPlays(room.id);
   if (game) {
     channel = joinRoom(room.id, me, g => game && game.setGhosts(g), n => { $('count').textContent = `👥 ${Math.max(1, n)}`; });
-    posTimer = setInterval(() => { try { channel.sendPos(game.getPlayer()); } catch (e) { /* ignore */ } }, 100);
+    posTimer = setInterval(() => { try { channel.sendPos({ kind: me.kind, ...game.getPlayer() }); } catch (e) { /* ignore */ } }, 100);
   }
 }
 
@@ -234,7 +305,7 @@ function onGameEvent(name, data) {
 
 function setHint() {
   const h = $('hint');
-  h.textContent = isTouch ? '◀ ▶ run · JUMP · tap again to flip · hug walls to climb' : '← → run · Space jump · jump again to flip · hug walls to climb';
+  h.textContent = isTouch ? 'Run, JUMP, JUMP again to flip!' : '← → run · Space jump · jump again to flip · hug walls to climb';
   h.classList.remove('gone'); h.style.display = '';
   hintDone = false;
 }
@@ -275,10 +346,11 @@ function buildSwatches() {
   }
 }
 buildSwatches();
+buildChars();
 
 // touch controls
 if (isTouch) {
-  $('touch').classList.remove('hidden');
+  $('touch').classList.remove('hidden'); $('play').classList.add('touch-on');
   const bind = (el, key) => {
     const held = new Set();
     const sync = () => { if (game) game.input[key] = held.size > 0; el.classList.toggle('on', held.size > 0); };
@@ -299,3 +371,4 @@ addEventListener('resize', () => {});
 // ---------- boot ----------
 const q = new URLSearchParams(location.search).get('room');
 if (q) openRoomById(q); else { show('home'); loadGrid(); }
+startWatch();

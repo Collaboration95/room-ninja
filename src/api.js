@@ -87,11 +87,20 @@ export function joinRoom(id, me, onGhosts, onCount) {
       const now = performance.now();
       if (!subscribed || now - last < 100) return;
       last = now;
-      channel.send({ type: 'broadcast', event: 'pos', payload: { ...p, id: me.id, name: me.name, color: p.color || me.color } }).catch(() => {});
+      channel.send({ type: 'broadcast', event: 'pos', payload: { ...p, id: me.id, name: me.name, color: p.color || me.color, kind: p.kind || me.kind || 'ninja' } }).catch(() => {});
     },
     leave() {
       clearInterval(sweep);
       try { supabase.removeChannel(channel); } catch (e) { /* ignore */ }
     },
   };
+}
+
+export function watchRooms(onInsert) {
+  try {
+    const ch = supabase.channel('rooms-feed')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rooms' }, ({ new: r }) => { if (r && r.id) onInsert(r); })
+      .subscribe();
+    return () => { try { supabase.removeChannel(ch); } catch (e) { /* ignore */ } };
+  } catch (e) { return () => {}; }
 }
