@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Room Ninja test bench</title>
+<style>
+  html,body{margin:0;height:100%;background:#111;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+  #stage{position:fixed;inset:0}
+  canvas{display:block}
+  .pad{position:fixed;bottom:18px;display:flex;gap:12px}
+  #l{left:16px}#r{right:16px}
+  .pad button{width:68px;height:68px;border-radius:50%;border:0;background:rgba(255,255,255,.28);color:#fff;font-size:26px;backdrop-filter:blur(6px);touch-action:none}
+  .pad button:active{background:rgba(255,255,255,.55)}
+  #top{position:fixed;top:8px;left:8px;display:flex;gap:6px;flex-wrap:wrap}
+  #top button{border:0;border-radius:14px;padding:6px 10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px}
+  #log{position:fixed;top:8px;right:8px;color:#fff;font:12px/1.4 system-ui;text-align:right;text-shadow:0 1px 3px #000;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="top"><button id="bs">surfaces</button><button id="bn">filter: none</button></div>
+<div id="log"></div>
+<div class="pad" id="l"><button data-k="left">&#9664;</button><button data-k="right">&#9654;</button></div>
+<div class="pad" id="r"><button data-k="down">&#9660;</button><button data-k="jump">&#9650;</button></div>
+<script>
+// If src/ninja.js is not there yet, map it to a tiny test stub (this page only).
+(function(){
+  var x=new XMLHttpRequest();x.open('HEAD','../src/ninja.js',false);
+  try{x.send()}catch(e){}
+  if(x.status!==200){
+    var stub="export const PALETTE=['#e63946'];export function drawNinja(c,s){c.save();c.translate(s.x,s.y);c.rotate(s.spin||0);c.fillStyle=s.color||'#222';c.globalAlpha=s.ghost?.45:1;c.fillRect(-s.h*.2,-s.h,s.h*.4,s.h);c.fillStyle='#fff';c.fillRect(s.face*s.h*.05,-s.h*.8,s.h*.12,s.h*.1);c.restore();c.fillStyle='#fff';c.font='11px sans-serif';c.fillText(s.act+(s.bubble?' '+s.bubble:''),s.x-20,s.y-s.h-4)}";
+    var im=document.createElement('script');im.type='importmap';
+    im.textContent=JSON.stringify({imports:{[new URL('../src/ninja.js',location.href).href]:'data:text/javascript,'+encodeURIComponent(stub)}});
+    document.head.appendChild(im);
+  }
+})();
+</script>
+<script type="module">
+import { createGame } from '../src/game.js';
+
+// ---- procedurally drawn fake room photo ----
+const IW = 1200, IH = 800;
+function makeRoom() {
+  const c = document.createElement('canvas'); c.width = IW; c.height = IH;
+  const g = c.getContext('2d');
+  const X = v => v * IW, Y = v => v * IH;
+  // wall
+  let gr = g.createLinearGradient(0, 0, 0, Y(.8)); gr.addColorStop(0, '#e9dcc6'); gr.addColorStop(1, '#d6c4a6');
+  g.fillStyle = gr; g.fillRect(0, 0, IW, IH);
+  // floor
+  gr = g.createLinearGradient(0, Y(.8), 0, IH); gr.addColorStop(0, '#b98a5a'); gr.addColorStop(1, '#8d6238');
+  g.fillStyle = gr; g.fillRect(0, Y(.8), IW, IH - Y(.8));
+  g.strokeStyle = 'rgba(60,30,10,.35)'; g.lineWidth = 2;
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(0, Y(.8) + i * 28); g.lineTo(IW, Y(.8) + i * 28); g.stroke(); }
+  g.fillStyle = '#f4efe6'; g.fillRect(0, Y(.78), IW, 14); // skirting
+  const box = (x, y, w, h, col, edge) => { g.fillStyle = col; g.fillRect(X(x), Y(y), X(w), Y(h)); if (edge) { g.strokeStyle = edge; g.lineWidth = 3; g.strokeRect(X(x), Y(y), X(w), Y(h)); } };
+  // window + sill
+  box(.10, .12, .24, .33, '#8fd0f0', '#fafafa');
+  g.fillStyle = '#fff'; g.fillRect(X(.22) - 3, Y(.12), 6, Y(.33)); g.fillRect(X(.10), Y(.285), X(.24), 6);
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(X(.17), Y(.2), 50, 18, 0, 0, 7); g.fill();
+  box(.08, .45, .28, .025, '#f7f2ea', '#c9bfae');
+  // shelf
+  box(.52, .34, .30, .018, '#7a4b24');
+  box(.54, .345, .02, .05, '#5b3517'); box(.78, .345, .02, .05, '#5b3517');
+  box(.58, .26, .05, .08, '#c0392b'); box(.64, .29, .04, .05, '#2e86c1'); box(.70, .24, .06, .10, '#27ae60');
+  // table
+  box(.28, .66, .30, .03, '#a0693a', '#6e4220');
+  box(.29, .69, .02, .19, '#7d4f28'); box(.55, .69, .02, .19, '#7d4f28');
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(X(.40), Y(.645), 14, 0, 7); g.fill(); // mug
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(X(.43), Y(.9), X(.18), 12, 0, 0, 7); g.fill();
+  // chair
+  box(.62, .76, .12, .03, '#2f6f4e', '#1d4733');
+  box(.72, .55, .02, .21, '#2f6f4e', '#1d4733'); // back
+  box(.63, .79, .015, .11, '#1d4733'); box(.725, .79, .015, .11, '#1d4733');
+  // cabinet
+  box(.82, .50, .16, .30, '#4a6fa5', '#2f4a73');
+  box(.84, .54, .055, .22, '#5b83bd'); box(.905, .54, .055, .22, '#5b83bd');
+  g.fillStyle = '#e8d44d'; g.fillRect(X(.893), Y(.64), 6, 20); g.fillRect(X(.907), Y(.64), 6, 20);
+  g.fillStyle = '#e6e6e6'; g.fillRect(X(.86), Y(.455), X(.06), Y(.045)); // plant pot
+  g.fillStyle = '#3c9a4a'; g.beginPath(); g.ellipse(X(.89), Y(.43), 26, 30, 0, 0, 7); g.fill();
+  return c;
+}
+
+const surfaces = [
+  { label: 'window sill', kind: 'platform', x1: .08, y1: .45, x2: .36, y2: .45, figure_height: .12 },
+  { label: 'shelf', kind: 'platform', x1: .52, y1: .34, x2: .82, y2: .34, figure_height: .10 },
+  { label: 'table', kind: 'platform', x1: .28, y1: .66, x2: .58, y2: .66, figure_height: .22 },
+  { label: 'chair seat', kind: 'platform', x1: .62, y1: .76, x2: .74, y2: .76, figure_height: .24 },
+  { label: 'cabinet top', kind: 'platform', x1: .82, y1: .50, x2: .98, y2: .50, figure_height: .17 },
+  { label: 'cabinet side', kind: 'wall', x1: .82, y1: .50, x2: .82, y2: .80, figure_height: .17 },
+  { label: 'chair back', kind: 'wall', x1: .74, y1: .55, x2: .74, y2: .76, figure_height: .22 },
+  { label: 'window frame', kind: 'wall', x1: .36, y1: .12, x2: .36, y2: .45, figure_height: .12 },
+];
+
+const room = makeRoom();
+const canvas = document.getElementById('c');
+const stage = document.getElementById('stage');
+const logEl = document.getElementById('log');
+const lines = [];
+function toast(t) { lines.push(t); if (lines.length > 6) lines.shift(); logEl.textContent = ''; logEl.innerHTML = lines.join('<br>'); console.log('event', t); }
+
+const game = createGame(canvas, {
+  image: room, surfaces, color: '#e63946',
+  onEvent(name, data) { toast(name + (data && data.name ? ' ' + data.name + ' +' + data.points : '')); },
+});
+window.__game = game;
+
+// touch buttons
+for (const b of document.querySelectorAll('[data-k]')) {
+  const k = b.dataset.k;
+  const set = v => { if (k === 'down') { window.dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', { code: 'ArrowDown' })); } else game.input[k] = v; };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); set(true); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => set(false));
+}
+let surf = false, fi = 0; const FIL = ['none', 'comic', 'night'];
+document.getElementById('bs').onclick = () => { surf = !surf; game.setOptions({ showSurfaces: surf }); };
+document.getElementById('bn').onclick = e => { fi = (fi + 1) % 3; game.setOptions({ filter: FIL[fi] }); e.target.textContent = 'filter: ' + FIL[fi]; };
+
+// a ghost wandering about
+let gt = 0;
+setInterval(() => { gt += 0.1; game.setGhosts([{ id: 'g1', x: .45 + .1 * Math.sin(gt), y: .66, act: 'run', face: Math.cos(gt) > 0 ? 1 : -1, spin: 0, color: '#3a86ff', name: 'Mia' }]); }, 100);
+
+// ?auto : scripted inputs (run right, jump, double jump). Optional &filter=night &surfaces
+const q = new URLSearchParams(location.search);
+if (q.has('surfaces')) { surf = true; game.setOptions({ showSurfaces: true }); }
+if (q.get('filter')) game.setOptions({ filter: q.get('filter') });
+if (q.has('auto')) {
+  const I = game.input, at = (ms, f) => setTimeout(f, ms);
+  at(300, () => I.right = true);
+  at(700, () => I.jump = true); at(760, () => I.jump = false);
+  at(1050, () => I.jump = true); at(1110, () => I.jump = false);
+  at(1500, () => I.right = false);
+}
+</script>
+</body>
+</html>
