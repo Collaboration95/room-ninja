@@ -132,7 +132,7 @@ function paint(c, s, k, ghost) {
   const hang = (side, x, y) => ({ sx: side * SH, sy: SY, hx: x, hy: y, dir: side > 0 ? -1 : 1, l: 9.5 });
   const raise = (side, deg, len) => {
     const a = (deg * PI) / 180;
-    return { sx: side * SH, sy: SY, hx: side * SH + side * Math.sin(a) * len, hy: SY - Math.cos(PI - a) * 0 + Math.cos(a) * len, dir: side > 0 ? 1 : -1, l: 9.5 };
+    return { sx: side * SH, sy: SY, hx: side * SH + side * Math.sin(a) * len, hy: SY + Math.cos(a) * len, dir: side > 0 ? 1 : -1, l: 9.5 };
   };
 
   const breatheV = 1 + 0.02 * Math.sin(t * 2.4);
@@ -156,8 +156,8 @@ function paint(c, s, k, ghost) {
       lean = 0.05;
       const w = Math.sin(t * 10) * 3;
       legs = [legAt(-4, -5, -10, -1), legAt(5, 7, -13, -1)];
-      armB = raise(-1, 145 + w, 18);
-      armF = raise(1, 145 - w, 18);
+      armB = raise(-1, 132 + w, 20);
+      armF = raise(1, 132 - w, 20);
       py = -1.2;
       break;
     }
@@ -222,8 +222,8 @@ function paint(c, s, k, ghost) {
       oy = -1;
       breathe = 0;
       legs = [legAt(-4, -5, -1.5, -1), legAt(5, 6, -1.5, -1)];
-      armB = raise(-1, 152, 27 + w * 1.5);
-      armF = raise(1, 152, 27 + w * 1.5);
+      armB = raise(-1, 138, 31 + w * 1.5);
+      armF = raise(1, 138, 31 + w * 1.5);
       eyeMode = 'happy';
       headTop = -4;
       break;
