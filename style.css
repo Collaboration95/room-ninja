@@ -180,3 +180,33 @@ button.pill:active{transform:translate(3px,3px);box-shadow:none}
   .chars{max-width:560px}
 }
 @media(min-width:1250px){.grid{grid-template-columns:repeat(4,1fr)}}
+
+/* rooms drawer */
+.drawer{position:absolute;top:0;bottom:0;left:0;width:min(85vw,360px);background:var(--cream);border-right:4px solid var(--ink);box-shadow:6px 0 0 rgba(29,27,47,.35);z-index:8;transform:translateX(-105%);transition:transform .28s cubic-bezier(.3,1.2,.5,1);overflow-y:auto;padding:calc(14px + var(--sat)) 14px 24px calc(14px + var(--sal));display:flex;flex-direction:column;gap:8px;touch-action:pan-y}
+#play.drawer-open .drawer{transform:none}
+#play.drawer-open #roomsBtn{background:var(--yellow)}
+.dhead{display:flex;justify-content:space-between;align-items:center;font-size:24px}
+.pill.icon.sm{width:44px;height:44px;font-size:20px}
+.dsnap{width:100%;font-size:20px;padding:14px;cursor:pointer}
+.drawer h3{margin:10px 0 0;font-size:18px}
+.dlist{display:flex;flex-direction:column;gap:8px}
+.drow{display:flex;gap:10px;align-items:center;background:#fff;border:3px solid var(--ink);border-radius:14px;box-shadow:3px 3px 0 var(--ink);padding:6px;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.drow:active{transform:translate(3px,3px);box-shadow:none}
+.drow img{width:64px;height:48px;object-fit:cover;border-radius:8px;border:2px solid var(--ink);flex:none;background:#f2e2c9}
+.drow .t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:16px;line-height:1.2}
+.drow .t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.drow .t i{font-style:normal;font-size:13px;opacity:.7}
+.drow.here{background:var(--yellow)}
+.drow .tag{background:var(--red);color:#fff;border-radius:8px;font-size:11px;padding:1px 6px;white-space:nowrap}
+.dempty{font-size:15px;opacity:.75;padding:6px 2px}
+#stage{transition:opacity .25s}
+#stage.fade{opacity:0}
+@media(min-width:900px){
+  .drawer{width:320px}
+  #play.drawer-open #stage{left:320px}
+  #play.drawer-open .topbar{left:338px}
+  #play.drawer-open .keys{left:338px}
+}
+@media(max-width:899px){#play.drawer-open .topbar .pill:not(#roomsBtn):not(#backBtn){visibility:hidden}}
+@media(max-width:560px){.topbar .tx{display:none}.pill.invite{width:52px;padding:0;font-size:26px}}
+@media(pointer:fine){#play:not(.touch-on) .hint{display:none!important}}

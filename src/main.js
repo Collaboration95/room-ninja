@@ -109,6 +109,7 @@ let unwatch = null;
 function startWatch() {
   if (unwatch) return;
   unwatch = watchRooms(r => {
+    if (!dRooms.some(x => x.id === r.id)) { dRooms.unshift(r); if ($('play').classList.contains('drawer-open')) renderDrawer(); }
     const grid = $('grid');
     if (grid.querySelector(`[data-id="${r.id}"]`)) return;
     const empty = grid.querySelector('.empty, .skel'); if (empty && !grid.querySelector('.card')) grid.innerHTML = '';
@@ -199,9 +200,11 @@ async function handleFile(file) {
     ]);
     if (token !== scanToken) return;
     clearInterval(scanTimer);
+    addMine(room.id);
     try { await startPlay(room); } catch (e) { fail(e); }
   } catch (e) { fail(e); }
 }
+$('drawerFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; closeDrawer(true); handleFile(f); });
 $('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
 $('retryBtn').onclick = () => { if (lastFile) handleFile(lastFile); else goHome(); };
 $('sampleBtn').onclick = async () => {
@@ -449,6 +452,66 @@ let lastTap = 0;
 document.addEventListener('touchend', e => { const n = Date.now(); if (current === 'play' && n - lastTap < 350) e.preventDefault(); lastTap = n; }, { passive: false });
 for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault());
 addEventListener('resize', () => {});
+
+// ---------- rooms drawer ----------
+const MY_KEY = 'rn_my_rooms';
+const isDesk = () => matchMedia('(min-width: 900px)').matches;
+function getMine() { try { const a = JSON.parse(localStorage.getItem(MY_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function addMine(id) { try { const a = getMine().filter(x => x !== id); a.unshift(id); localStorage.setItem(MY_KEY, JSON.stringify(a.slice(0, 30))); } catch (e) { /* ignore */ } }
+let dRooms = [];
+const roomCache = new Map();
+function drow(r) {
+  const b = document.createElement('button'); b.className = 'drow' + (curRoom && curRoom.id === r.id ? ' here' : '');
+  const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = thumbUrl(r.image_url);
+  const t = document.createElement('span'); t.className = 't';
+  const n = document.createElement('b'); n.textContent = r.title || 'Mystery room';
+  const m = document.createElement('i'); m.textContent = `▶ ${r.plays || 0}`;
+  t.append(n, m); b.append(im, t);
+  if (curRoom && curRoom.id === r.id) { const g = document.createElement('span'); g.className = 'tag'; g.textContent = "you're here"; b.appendChild(g); }
+  b.onclick = () => switchRoom(r);
+  return b;
+}
+async function renderDrawer() {
+  const ex = $('exploreRooms'), my = $('myRooms');
+  ex.innerHTML = ''; for (const r of dRooms) { roomCache.set(r.id, r); ex.appendChild(drow(r)); }
+  if (!dRooms.length) ex.innerHTML = '<div class="dempty">Loading rooms…</div>';
+  const ids = getMine().slice(0, 12), rows = [];
+  for (const id of ids) {
+    let r = roomCache.get(id);
+    if (!r) { try { r = await getRoom(id); roomCache.set(id, r); } catch (e) { continue; } }
+    rows.push(r);
+  }
+  my.innerHTML = ''; for (const r of rows) my.appendChild(drow(r));
+  if (!rows.length) my.innerHTML = '<div class="dempty">Snap a room and it lives here 🏠</div>';
+}
+async function refreshDrawer() { renderDrawer(); try { dRooms = await listRooms(); } catch (e) { console.warn(e); } renderDrawer(); }
+function openDrawer() { $('play').classList.add('drawer-open'); refreshDrawer(); }
+function closeDrawer(force) { $('play').classList.remove('drawer-open'); }
+function toggleDrawer() { $('play').classList.contains('drawer-open') ? closeDrawer() : openDrawer(); }
+$('roomsBtn').onclick = toggleDrawer; $('drawerClose').onclick = () => closeDrawer();
+let switching = false;
+async function switchRoom(r) {
+  if (switching || (curRoom && curRoom.id === r.id)) return;
+  switching = true;
+  const st = $('stage'); st.classList.add('fade');
+  try {
+    await new Promise(res => setTimeout(res, 220));
+    const room = r.surfaces ? r : await getRoom(r.id);
+    await startPlay(room);
+    toast(`🥷 Teleported to ${room.title || 'a mystery room'}!`);
+    if (!isDesk()) closeDrawer(); else renderDrawer();
+  } catch (e) { console.warn(e); toast('Could not teleport there'); }
+  st.classList.remove('fade'); switching = false;
+}
+addEventListener('keydown', e => {
+  if (current !== 'play' || !isDesk() || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 'r' || e.key === 'R') toggleDrawer();
+  else if ((e.key === '[' || e.key === ']') && dRooms.length) {
+    const i = dRooms.findIndex(x => curRoom && x.id === curRoom.id), n = dRooms.length;
+    switchRoom(dRooms[(i + (e.key === ']' ? 1 : -1) + n) % n]);
+  }
+});
+if (new URLSearchParams(location.search).has('drawer')) { $('play').classList.add('drawer-open'); refreshDrawer(); }
 
 // ---------- boot ----------
 const DEMO = new URLSearchParams(location.search).has('democlear');
