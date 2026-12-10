@@ -385,13 +385,14 @@ $('cShare').onclick = async () => {
 };
 
 function setHint() {
-  const h = $('hint');
+  const h = $('hint'); $('keys').classList.remove('dim');
   h.textContent = isTouch ? '◀ ▶ run · JUMP · JUMP again to flip' : '← → run · Space jump · jump again to flip · hug walls to climb';
   h.classList.remove('gone'); h.style.display = '';
   hintDone = false;
 }
 function dismissHint() {
   if (hintDone) return; hintDone = true;
+  $('keys').classList.add('dim');
   const h = $('hint'); h.classList.add('gone'); setTimeout(() => { if (hintDone) h.style.display = 'none'; }, 700);
 }
 addEventListener('keydown', e => { if (current === 'play' && (!isTouch || e.code === 'Space' || e.key === 'ArrowUp')) dismissHint(); });
