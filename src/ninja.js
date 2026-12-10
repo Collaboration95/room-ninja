@@ -271,7 +271,7 @@ function paint(c, s, k, ghost) {
     c.restore();
   }
   c.translate(0, -45 * k);
-  c.rotate(s.spin || 0);
+  c.rotate((s.spin || 0) * (s.face < 0 ? -1 : 1)); // flip forward in the facing direction
   c.translate(0, 45 * k);
   c.scale(1 + 0.3 * sq, 1 - 0.3 * sq);
   c.scale(k * face, k);
@@ -570,7 +570,7 @@ function paintAnimal(c, s, k, ghost) {
     c.restore();
   }
   c.translate(0, -45 * k);
-  c.rotate(s.spin || 0);
+  c.rotate((s.spin || 0) * (s.face < 0 ? -1 : 1)); // flip forward in the facing direction
   c.translate(0, 45 * k);
   c.scale(1 + 0.3 * sq, 1 - 0.3 * sq);
   c.scale(k * face, k);
