@@ -454,3 +454,11 @@ const DEMO = new URLSearchParams(location.search).has('democlear');
 const q = new URLSearchParams(location.search).get('room');
 if (q) openRoomById(q); else { show('home'); loadGrid(); }
 startWatch();
+
+// Sound toggle (sfx lives on the game object; shared module so state persists across rooms)
+{
+  const btn = document.getElementById('muteBtn');
+  const sync = () => { const m = game?.sfx?.muted; btn.textContent = m ? '🔇' : '🔊'; };
+  btn?.addEventListener('click', () => { const s = game?.sfx; if (!s) return; s.unlock?.(); s.setMuted(!s.muted); sync(); });
+  setInterval(sync, 1000);
+}
