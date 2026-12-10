@@ -95,3 +95,14 @@ export function createGame(canvas, { image, surfaces, color, onEvent })
   - Ghost payloads carry `kind`.
 - **`game.setColor(c)`** recolours live.
 - **Portrait phones.** When the photo is wider than the viewport aspect, the game fits the photo to the viewport HEIGHT (cover) and the camera pans horizontally to follow the player smoothly, clamped to the photo edges. Otherwise it stays contain-fit. In landscape and on desktop it keeps contain.
+
+## Round 3: a goal in every room (snack run)
+
+- **game.js** spawns 6 dumpling snacks on random reachable surfaces when the game starts, using a seed from the room id so everyone in a room gets the same layout. `createGame(..., { seed })`. Snacks bob gently and sparkle. They are drawn procedurally as cute dumplings with faces.
+- Touching a snack collects it: pop particles, a +100 trick event `onEvent('snack', {left, total})`. When all are collected, `onEvent('clear', {time_ms, points})`. The timer starts at the first input.
+- `game.restart()` respawns the snacks and the player, and resets the timer.
+- **Database**: table `scores(room_id uuid, name text, kind text, color text, time_ms int, points int)`. Anyone can read and insert, and it's in the realtime publication.
+- **main.js/api.js**:
+  - A HUD shows "🥟 3/6" and a running timer.
+  - On clear: a celebration card with "Room cleared in 23.4 s!", a submit to `scores`, the room's top-5 leaderboard (by time_ms), and buttons for Play again (`game.restart()`) and Share.
+  - Realtime INSERT on `scores` for this room fires a toast like "Sneaky Dumpling cleared it in 19.2 s!".
