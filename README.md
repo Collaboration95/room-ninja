@@ -11,7 +11,9 @@
 
 Snap a photo of any room. **A vision model finds the tables, shelves and walls**, and a chibi ninja (or cat, or bird) parkours across your real furniture. Collect 6 dumplings against the clock while other players show up live as ghosts.
 
-[**Play Room Ninja ↗**](https://13-229-76-100.sslip.io) · [**Tiny Desk Dojo ↗**](https://13-229-76-100.sslip.io/?room=0b9b4114-c655-4dd2-a7b5-e97e0e696c70) · [**Teacup Treetops ↗**](https://13-229-76-100.sslip.io/?room=862a3948-0ea1-4ea5-bc19-fe8b32ed9ac6)
+[**Play the illustrated room instantly ↗**](https://18-139-127-128.sslip.io/arcade/room-ninja/play/) · [**All games ↗**](https://18-139-127-128.sslip.io/arcade/)
+
+[**Open Room Ninja ↗**](https://18-139-127-128.sslip.io/arcade/room-ninja/) · [**Tiny Desk Dojo ↗**](https://18-139-127-128.sslip.io/arcade/room-ninja/?room=0b9b4114-c655-4dd2-a7b5-e97e0e696c70) · [**Teacup Treetops ↗**](https://18-139-127-128.sslip.io/arcade/room-ninja/?room=862a3948-0ea1-4ea5-bc19-fe8b32ed9ac6)
 
 ![Room Ninja home screen: Snap a room, Play now, pick your hero](docs/home.png)
 
